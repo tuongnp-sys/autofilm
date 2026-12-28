@@ -18,6 +18,8 @@ class LLMProviderConfig(BaseModel):
     enabled: bool = True
     model: str
     api_key_env: str
+    timeout_seconds: int | None = None
+    fallback_models: list[str] = Field(default_factory=list)
 
 
 class ASRProviderConfig(BaseModel):

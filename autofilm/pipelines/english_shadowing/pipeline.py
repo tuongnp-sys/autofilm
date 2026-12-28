@@ -72,7 +72,39 @@ def step_transcribe(state: JobState, store: ProjectStore) -> str:
     transcript = ASRClient().transcribe(audio, language="en")
     if not transcript.segments:
         raise ProviderError("No English speech was detected in the source")
+    if state.input.get("guided") and transcript.source == "groq":
+        from autofilm.providers.align import realign
+
+        transcript = realign(transcript, audio)
     return str(store.write_json(state.job_id, "02_transcript.json", transcript))
+
+
+def _guided_plan(state: JobState, store: ProjectStore, preset: dict, source: dict, transcript: Transcript) -> str:
+    from autofilm.pipelines.english_shadowing.guided import curate_guided
+
+    llm = LLMClient()
+    if not llm.available():
+        raise ProviderError("Guided lessons need GEMINI_API_KEY or GROQ_API_KEY in .env")
+    cache = store.job_dir(state.job_id) / "03_plan.partial.json"
+    clips = curate_guided(
+        llm, transcript, Path(source["path"]), source.get("title", ""),
+        cache=cache,
+        video=state.input.get("media") != "audio",
+        padding=float(preset["clip"].get("padding", 0.25)),
+        total=source.get("duration") or transcript.duration,
+        vocab_max=int(preset.get("vocab", {}).get("max_items", 5)),
+    )
+    for index, clip in enumerate(clips, start=1):
+        clip.clip_id = f"part{index:02d}"
+        if state.input.get("level"):
+            clip.level = state.input["level"]
+    plan = EnglishLessonPlan(
+        source_title=source.get("title", ""), source_url=source.get("url", ""), license=source.get("license"),
+        curated_by=llm.last_provider or "llm", clips=clips,
+    )
+    path = store.write_json(state.job_id, "03_plan.json", plan)
+    cache.unlink(missing_ok=True)
+    return str(path)
 
 
 def step_plan(state: JobState, store: ProjectStore) -> str:
@@ -81,6 +113,8 @@ def step_plan(state: JobState, store: ProjectStore) -> str:
     vocab_cfg = preset.get("vocab", {})
     source = _source(state, store)
     transcript = Transcript.model_validate(store.read_json(state.job_id, "02_transcript.json"))
+    if state.input.get("guided"):
+        return _guided_plan(state, store, preset, source, transcript)
     sentences = split_sentences(transcript)
     bounds = {"min_seconds": float(clip_cfg["min_seconds"]), "max_seconds": float(clip_cfg["max_seconds"])}
     full = bool(state.input.get("full"))
@@ -206,6 +240,7 @@ def run_english_shadowing(
     title: str | None = None,
     level: str | None = None,
     full: bool = False,
+    guided: bool = False,
 ) -> JobState:
     store = store or ProjectStore()
     if level:
@@ -218,12 +253,12 @@ def run_english_shadowing(
             raise ValueError(f"Job {job_id} belongs to pipeline {state.pipeline}")
         if film and film != state.input.get("film_id"):
             raise ValueError(f"{job_id} belongs to film {state.input.get('film_id')}")
-        updates = {k: v for k, v in {"clips": clips, "title": title, "level": level, "full": full or None}.items() if v is not None}
+        updates = {k: v for k, v in {"clips": clips, "title": title, "level": level, "full": full or None, "guided": guided or None}.items() if v is not None}
         changed = {k for k, v in updates.items() if state.input.get(k) != v}
         state.input.update(updates)
         if changed and not from_step:
             done = {s.name for s in state.steps if s.status.value == "done"}
-            redo = "plan" if changed - {"title"} else "compose"
+            redo = "transcribe" if "guided" in changed else "plan" if changed - {"title"} else "compose"
             if redo in done:
                 from_step = redo
     else:
@@ -253,6 +288,7 @@ def run_english_shadowing(
                 "title": title,
                 "level": level,
                 "full": full,
+                "guided": guided,
             },
             episode,
         )

@@ -1,5 +1,5 @@
 // Caches only the app shell so AutoFilm opens offline. Films live in IndexedDB.
-const CACHE = "autofilm-shell-v1";
+const CACHE = "autofilm-shell-v2";
 const SHELL = ["/", "/manifest.webmanifest", "/icon-180.png", "/icon-192.png", "/icon-512.png"];
 
 self.addEventListener("install", (event) => {

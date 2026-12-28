@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import base64
 import json
 import re
 import time
@@ -36,6 +37,16 @@ class RetryableProviderError(ProviderError):
     """Transient failure worth retrying on the same provider."""
 
 
+class RateLimitedError(RetryableProviderError):
+    def __init__(self, message: str, wait: float = 30.0) -> None:
+        super().__init__(message)
+        self.wait = wait
+
+
+class QuotaExhaustedError(ProviderError):
+    """The daily allowance for this model is used up."""
+
+
 class GeminiProvider(LLMProvider):
     name = "gemini"
 
@@ -44,13 +55,17 @@ class GeminiProvider(LLMProvider):
         self.model = model
         self.timeout = timeout
 
-    def complete(self, prompt: str, *, system: str | None = None, json_mode: bool = False) -> str:
+    def complete(self, prompt: str, *, system: str | None = None, json_mode: bool = False, audio: bytes | None = None, mime: str = "audio/mp3") -> str:
         url = (
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent"
         )
         user_text = prompt if not json_mode else f"{prompt}\n\nReturn valid JSON only."
-        payload: dict[str, Any] = {"contents": [{"role": "user", "parts": [{"text": user_text}]}]}
+        parts: list[dict[str, Any]] = []
+        if audio:
+            parts.append({"inline_data": {"mime_type": mime, "data": base64.b64encode(audio).decode()}})
+        parts.append({"text": user_text})
+        payload: dict[str, Any] = {"contents": [{"role": "user", "parts": parts}]}
         if system:
             payload["systemInstruction"] = {"parts": [{"text": system}]}
         if json_mode:
@@ -105,7 +120,16 @@ class OpenAICompatProvider(LLMProvider):
 
 def _raise_for_status(response: httpx.Response, provider: str) -> None:
     if response.status_code == 429:
-        raise RetryableProviderError(f"{provider} rate limited (429)")
+        body = response.text
+        if re.search(r"per ?day|\(RPD\)|\(TPD\)", body, re.IGNORECASE):
+            raise QuotaExhaustedError(f"{provider} daily quota exhausted (429)")
+        delay = response.headers.get("retry-after")
+        found = re.search(r'"retryDelay":\s*"([\d.]+)s"', body)
+        try:
+            wait = float(delay or (found.group(1) if found else 30))
+        except ValueError:
+            wait = 30.0
+        raise RateLimitedError(f"{provider} rate limited (429)", min(max(wait, 5.0), 90.0))
     if response.status_code >= 500:
         raise RetryableProviderError(f"{provider} HTTP {response.status_code}: {response.text[:400]}")
     if response.status_code >= 400:
@@ -117,18 +141,20 @@ class LLMClient:
         self.settings = settings or get_settings()
         self.providers = self._build_providers()
         self.last_provider: str | None = None
+        self._resting: dict[int, float] = {}
+        self._exhausted: set[int] = set()
 
     def _build_providers(self) -> list[LLMProvider]:
         built: list[LLMProvider] = []
-        timeout = self.settings.llm.timeout_seconds
         for item in self.settings.llm.providers:
             if not item.enabled:
                 continue
+            timeout = item.timeout_seconds or self.settings.llm.timeout_seconds
             api_key = self.settings.env(item.api_key_env)
             if not api_key:
                 continue
             if item.name == "gemini":
-                built.append(GeminiProvider(api_key, item.model, timeout))
+                built += [GeminiProvider(api_key, model, timeout) for model in (item.model, *item.fallback_models)]
             elif item.name == "groq":
                 built.append(
                     OpenAICompatProvider(
@@ -152,33 +178,67 @@ class LLMClient:
         return built
 
     def available(self) -> list[str]:
-        return [provider.name for provider in self.providers]
+        return list(dict.fromkeys(provider.name for provider in self.providers))
 
-    def _run(self, prompt: str, system: str | None, json_mode: bool, parse: bool) -> Any:
+    def _run(self, prompt: str, system: str | None, json_mode: bool, parse: bool, audio: bytes | None = None, mime: str = "audio/mp3") -> Any:
         if not self.providers:
             raise ProviderError(
                 "No LLM API key configured. Set GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY."
             )
         errors: list[str] = []
         retries = max(1, self.settings.llm.max_retries)
-        for provider in self.providers:
-            for attempt in range(1, retries + 1):
-                try:
-                    text = provider.complete(prompt, system=system, json_mode=json_mode)
-                    result = extract_json(text) if parse else text
-                    self.last_provider = provider.name
-                    return result
-                except (RetryableProviderError, httpx.TransportError) as exc:
-                    errors.append(f"{provider.name} attempt {attempt}: {exc}")
-                    if attempt < retries:
-                        time.sleep(min(2**attempt, 8))
-                except Exception as exc:  # noqa: BLE001 - fallback across free providers
-                    errors.append(f"{provider.name}: {exc}")
-                    break
-        raise ProviderError("All LLM providers failed: " + " | ".join(errors))
+        pool = [p for p in self.providers if id(p) not in self._exhausted]
+        if audio:
+            # Only Gemini can hear the clip, so wait for it before settling for a text-only answer.
+            media = [p for p in pool if isinstance(p, GeminiProvider)]
+            groups = [media, [p for p in pool if p not in media]] if media else [pool]
+        else:
+            groups = [pool]
+
+        for group in groups:
+            for round_ in range(2):
+                live = [p for p in group if id(p) not in self._exhausted]
+                now = time.monotonic()
+                ready = [p for p in live if self._resting.get(id(p), 0) <= now]
+                if round_ or not ready:
+                    resting = [p for p in live if p not in ready]
+                    if not resting:
+                        break
+                    soonest = min(self._resting[id(p)] for p in resting)
+                    time.sleep(min(max(soonest - now, 0.0), 60.0))
+                    ready = sorted(live, key=lambda p: self._resting.get(id(p), 0))
+                for provider in ready:
+                    label = f"{provider.name}/{getattr(provider, 'model', '')}"
+                    for attempt in range(1, retries + 1):
+                        try:
+                            extra = {"audio": audio, "mime": mime} if audio and isinstance(provider, GeminiProvider) else {}
+                            text = provider.complete(prompt, system=system, json_mode=json_mode, **extra)
+                            result = extract_json(text) if parse else text
+                            self.last_provider = provider.name
+                            self._resting.pop(id(provider), None)
+                            return result
+                        except QuotaExhaustedError as exc:
+                            errors.append(f"{label}: {exc}")
+                            self._exhausted.add(id(provider))
+                            break
+                        except RateLimitedError as exc:
+                            errors.append(f"{label}: {exc}")
+                            self._resting[id(provider)] = time.monotonic() + exc.wait
+                            break
+                        except (RetryableProviderError, httpx.TransportError) as exc:
+                            errors.append(f"{label} attempt {attempt}: {exc}")
+                            if isinstance(exc, httpx.TimeoutException) or attempt >= min(2, retries):
+                                self._resting[id(provider)] = time.monotonic() + 30
+                                break
+                            time.sleep(min(2**attempt, 8))
+                        except Exception as exc:  # noqa: BLE001 - fallback across free providers
+                            errors.append(f"{label}: {exc}")
+                            break
+        raise ProviderError("All LLM providers failed: " + (" | ".join(errors) or "daily quota exhausted"))
 
     def complete(self, prompt: str, *, system: str | None = None, json_mode: bool = False) -> str:
         return self._run(prompt, system, json_mode, parse=False)
 
-    def complete_json(self, prompt: str, *, system: str | None = None) -> Any:
-        return self._run(prompt, system, True, parse=True)
+    def complete_json(self, prompt: str, *, system: str | None = None, audio: bytes | None = None, mime: str = "audio/mp3") -> Any:
+        """`audio` is a media clip that Gemini receives; other providers only see the text."""
+        return self._run(prompt, system, True, parse=True, audio=audio, mime=mime)

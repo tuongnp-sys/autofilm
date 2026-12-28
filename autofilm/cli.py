@@ -229,6 +229,7 @@ def english(
     level: str | None = typer.Option(None, help="Force level: A1, A2, B1, B2 or C1"),
     clips: int | None = typer.Option(None, help="Number of selected parts to produce"),
     full: bool = typer.Option(False, "--full", help="Split the whole source into consecutive parts"),
+    guided: bool = typer.Option(False, "--guided", help="Build guided scenes with speakers for the step-by-step player"),
     require_cc: bool = typer.Option(False, "--require-cc", help="Only accept Creative Commons videos"),
     max_duration: float | None = typer.Option(None, help="Reject sources longer than this many seconds"),
     pause_for_review: bool = typer.Option(False, "--pause-for-review", help="Stop after 03_plan.json is written"),
@@ -260,6 +261,7 @@ def english(
             title=title,
             level=level,
             full=full,
+            guided=guided,
         )
     except (ValueError, FileNotFoundError, RuntimeError) as exc:
         _fail(exc)

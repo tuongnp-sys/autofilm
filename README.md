@@ -41,6 +41,18 @@ Mỗi phần nằm trong `workspace/films/<film_id>/<episode_id>/parts/<part_id>
 `video.mp4` (hình và giọng gốc), `poster.jpg`, `listen.mp3`, `shadow.mp3`, `script.txt`, `en.vtt`, `bilingual.vtt`, `lesson.json`.
 Nguồn âm thanh không có `video.mp4` và `poster.jpg`. Trình phát trên máy dùng file đã lưu nên học được cả khi không có mạng.
 
+## Bài học theo cảnh (5 bước)
+
+```powershell
+.\.venv\Scripts\python.exe -m autofilm english "https://www.youtube.com/watch?v=..." --film <film_id> --guided --pause-for-review
+```
+
+`--guided` cần `GEMINI_API_KEY` hoặc `GROQ_API_KEY`. Mỗi cảnh có lời thoại tách theo người nói, bản dịch theo ngữ cảnh và mẹo phát âm.
+Người nói được nhận diện bằng cách nhóm giọng ngay trên máy (mô hình WeSpeaker, CC BY 4.0, tự tải ở lần chạy đầu) rồi nhờ AI đặt tên.
+Nên xem lại `speaker`, `en`, `vi` trong `03_plan.json` trước khi chạy tiếp. Nếu AI hết lượt giữa chừng, chạy lại `--from-step plan` để làm tiếp phần còn dở.
+
+Trình phát dẫn qua 5 bước: **Nghe nhìn → Hiểu → Nói theo → Nhập vai → Tự nói**. Tiến độ và câu đã lưu được giữ trên chính thiết bị đang học.
+
 ## Trình phát bài học
 
 ```powershell

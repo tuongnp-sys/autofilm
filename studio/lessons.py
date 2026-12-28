@@ -109,7 +109,7 @@ def _query(sql: str, params: tuple = ()) -> list[tuple]:
 def summary(lesson: dict[str, Any]) -> dict[str, Any]:
     keys = (
         "id", "title", "level", "description", "duration", "source_title", "youtube_id", "local_video", "media",
-        "film_id", "film_title", "film_kind", "film_description", "episode_id", "episode", "episode_title", "part",
+        "film_id", "film_title", "film_kind", "film_description", "episode_id", "episode", "episode_title", "part", "guided",
     )
     return {key: lesson.get(key) for key in keys}
 

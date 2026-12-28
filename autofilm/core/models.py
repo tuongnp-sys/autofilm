@@ -60,6 +60,9 @@ class LessonLine(BaseModel):
     end: float
     en: str
     vi: str = ""
+    speaker: str = ""
+    tip: str = ""
+    key: bool = False
 
 
 class EnglishClipPlan(BaseModel):
@@ -75,6 +78,7 @@ class EnglishClipPlan(BaseModel):
     description: str = ""
     hashtags: list[str] = Field(default_factory=list)
     notes: str | None = None
+    guided: bool = False
 
 
 class EnglishLessonPlan(BaseModel):

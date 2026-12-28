@@ -20,8 +20,8 @@ RANGE = re.compile(r"^bytes=(\d*)-(\d*)$")
 @router.get("/device", response_class=HTMLResponse)
 @router.get("/listen/{lesson_id}", response_class=HTMLResponse)
 def player_page(lesson_id: str | None = None) -> HTMLResponse:
-    script = PAGE.with_name("offline.js").read_text(encoding="utf-8")
-    html = PAGE.read_text(encoding="utf-8").replace("<!--OFFLINE-->", f"<script>{script}</script>")
+    scripts = "".join(f"<script>{PAGE.with_name(name).read_text(encoding='utf-8')}</script>" for name in ("offline.js", "guided.js"))
+    html = PAGE.read_text(encoding="utf-8").replace("<!--OFFLINE-->", scripts)
     return HTMLResponse(html, headers={"Cache-Control": "no-cache"})
 
 

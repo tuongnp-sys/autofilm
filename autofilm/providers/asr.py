@@ -2,7 +2,10 @@ from __future__ import annotations
 
 import logging
 import os
+import re
 import subprocess
+import tempfile
+from difflib import SequenceMatcher
 from pathlib import Path
 
 import httpx
@@ -43,21 +46,21 @@ class GroqASRProvider(ASRProvider):
             "model": self.model,
             "response_format": "verbose_json",
             "timestamp_granularities[]": ["word", "segment"],
+            "temperature": "0",
         }
         if language:
             data["language"] = language
-        upload = audio_path
-        if audio_path.stat().st_size > 20 * 1024 * 1024:
-            from autofilm.media.ffmpeg_ops import compress_audio
+        from autofilm.media.ffmpeg_ops import compress_audio
 
-            upload = compress_audio(audio_path, audio_path.with_suffix(".groq.mp3"))
-        with upload.open("rb") as handle, httpx.Client(timeout=self.timeout) as client:
-            response = client.post(
-                "https://api.groq.com/openai/v1/audio/transcriptions",
-                headers=headers,
-                data=data,
-                files={"file": (upload.name, handle, "application/octet-stream")},
-            )
+        with tempfile.TemporaryDirectory() as tmp:
+            upload = compress_audio(audio_path, Path(tmp) / "audio.mp3")
+            with upload.open("rb") as handle, httpx.Client(timeout=self.timeout) as client:
+                response = client.post(
+                    "https://api.groq.com/openai/v1/audio/transcriptions",
+                    headers=headers,
+                    data=data,
+                    files={"file": (upload.name, handle, "audio/mpeg")},
+                )
         if response.status_code >= 400:
             raise ProviderError(f"groq ASR HTTP {response.status_code}: {response.text[:400]}")
         payload = response.json()
@@ -123,23 +126,41 @@ class FasterWhisperASRProvider(ASRProvider):
         )
 
 
+NOISE = re.compile(r"^\W*(music|applause|laughter|silence|blank_audio|inaudible)\W*$", re.IGNORECASE)
+
+
+def _split_word(word: dict) -> list[WordTiming]:
+    """Groq sometimes returns several words in one entry."""
+    tokens = str(word.get("word") or "").split()
+    if not tokens:
+        return []
+    start, end = float(word.get("start") or 0.0), float(word.get("end") or 0.0)
+    step = max(end - start, 0.0) / len(tokens)
+    return [WordTiming(word=t, start=start + i * step, end=start + (i + 1) * step) for i, t in enumerate(tokens)]
+
+
 def _from_verbose_json(payload: dict, source: str) -> Transcript:
     raw_segments = payload.get("segments") or []
-    raw_words = payload.get("words") or []
+    stream = [w for word in payload.get("words") or [] for w in _split_word(word)]
+    # Segment times can be coarse, so hand out words by matching the text in reading order.
+    owner = [i for i, s in enumerate(raw_segments) for _ in str(s.get("text") or "").split()]
+    tokens = [t for s in raw_segments for t in str(s.get("text") or "").split()]
+    key = lambda t: re.sub(r"\W", "", t.lower())  # noqa: E731
+    matcher = SequenceMatcher(None, [key(t) for t in tokens], [key(w.word) for w in stream], autojunk=False)
+    grouped: list[list[WordTiming]] = [[] for _ in raw_segments]
+    for tag, a0, a1, b0, b1 in matcher.get_opcodes():
+        if tag == "equal":
+            for k in range(b1 - b0):
+                grouped[owner[a0 + k]].append(stream[b0 + k])
+        elif b1 > b0 and owner:
+            grouped[owner[min(a0, len(owner) - 1)]].extend(stream[b0:b1])
     segments: list[TranscriptSegment] = []
     for index, segment in enumerate(raw_segments, start=1):
         start = float(segment.get("start") or 0.0)
         end = float(segment.get("end") or 0.0)
-        words = [
-            WordTiming(
-                word=str(word.get("word") or "").strip(),
-                start=float(word.get("start") or 0.0),
-                end=float(word.get("end") or 0.0),
-            )
-            for word in raw_words
-            if start <= (float(word.get("start") or 0.0) + float(word.get("end") or 0.0)) / 2 < end
-            and str(word.get("word") or "").strip()
-        ]
+        words = grouped[index - 1]
+        if NOISE.match(str(segment.get("text") or "")):
+            continue
         segments.append(
             TranscriptSegment(
                 id=index,

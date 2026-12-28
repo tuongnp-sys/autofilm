@@ -104,6 +104,60 @@
   .panel > .episode-tools:first-child { padding:0 0 10px; }
   progress { width:100%; accent-color:var(--gold); }
   #importState:empty, #exState:empty { display:none; }
+  main.guided { max-width:720px; padding-top:12px; }
+  .guided h1 { font-size:1.2rem; }
+  .guided video { max-height:34vh; }
+  .guided .stage.veiled { display:none; }
+  .steps { display:grid; grid-template-columns:repeat(5,1fr); gap:4px; margin:10px 0; }
+  .steps button { display:flex; flex-direction:column; align-items:center; gap:2px; padding:6px 2px; font-size:.72rem; border-color:transparent; background:none; color:var(--muted); }
+  .steps b { width:26px; height:26px; border-radius:50%; display:grid; place-items:center; background:var(--card); border:1px solid var(--line); font-size:.8rem; }
+  .steps .now { color:var(--text); }
+  .steps .now b { background:var(--gold); color:#111; border-color:var(--gold); }
+  .steps .done b { background:#1f4d3a; color:#9ff0c8; border-color:#2f7a5a; }
+  .g-bar { height:3px; background:var(--line); margin-top:6px; border-radius:3px; overflow:hidden; }
+  .g-bar span { display:block; height:100%; width:0; background:var(--gold); }
+  .g-panel { margin-top:14px; }
+  .g-hint { margin-bottom:10px; }
+  .g-scene { color:var(--text); }
+  .g-main { display:block; width:100%; text-align:center; padding:14px; font-size:1.05rem; margin-top:14px; border-radius:14px; }
+  .g-main.rec { background:#e5484d; border-color:#e5484d; color:#fff; }
+  .g-link { display:block; margin:8px auto 0; background:none; border:0; color:var(--sky); }
+  .g-choices { display:grid; gap:8px; }
+  .g-choices button { padding:14px; text-align:left; }
+  .g-choices small { color:var(--muted); margin-left:6px; }
+  .who { display:block; font-size:.75rem; font-weight:700; color:var(--gold); text-transform:uppercase; letter-spacing:.04em; }
+  .who.w1 { color:#7fd8b0; } .who.w2 { color:#f5a3c7; } .who.w3 { color:#b9a8ff; }
+  .g-lines { display:grid; gap:6px; }
+  .g-line { background:var(--card); border:1px solid var(--line); border-radius:12px; }
+  .g-line.open { border-color:var(--gold); }
+  .g-open { display:block; width:100%; text-align:left; background:none; border:0; padding:10px 12px; }
+  .g-open .en { display:block; font-weight:600; }
+  .g-open .vi, .g-card .vi { display:block; color:var(--sky); margin-top:2px; }
+  .g-lines:not(.all) .g-line:not(.open) .vi { display:none; }
+  .g-more { padding:0 12px 12px; }
+  .g-more .bar { margin-top:8px; }
+  .tip { margin-top:8px; color:#ffe39a; font-size:.92rem; }
+  .g-sub { margin-top:18px; }
+  .g-vocab { display:grid; gap:8px; }
+  .g-vocab > div { background:var(--card); border-radius:10px; padding:10px 12px; }
+  .g-vocab b { color:var(--gold); }
+  .g-count { color:var(--muted); font-size:.9rem; margin-bottom:6px; }
+  .g-turn { color:var(--gold); font-weight:700; font-size:1.05rem; }
+  .g-card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:16px; }
+  .g-card .en { font-size:1.3rem; font-weight:600; line-height:1.35; }
+  .g-card .vi.big { font-size:1.3rem; color:var(--text); font-weight:600; }
+  .g-center { justify-content:center; }
+  .g-note { margin-top:12px; padding:10px 12px; border-radius:10px; background:#1d2f3f; color:var(--sky); }
+  .g-foot { text-align:center; margin-top:28px; font-size:.9rem; }
+  .star[aria-pressed="true"] { background:#3a3218; color:var(--gold); border-color:var(--gold); }
+  .today { margin:0 0 18px; }
+  .today h2 { margin:4px 0; }
+  .g-saved { margin-top:14px; }
+  .g-saved summary { cursor:pointer; color:var(--sky); }
+  .g-saved .crumb { margin:0; flex:1; }
+  .guided .subs { min-height:0; }
+  .guided .subs .en { font-size:1.05rem; }
+  .guided .subs .vi { font-size:.95rem; }
 </style>
 </head>
 <body>
@@ -319,7 +373,7 @@ function remember(params) {
 async function showLibrary() {
   const q = new URLSearchParams(location.search);
   const filter = { q: q.get("q") || "", kind: q.get("kind") || "", level: q.get("level") || "" };
-  app.innerHTML = `<h1>Bài học tiếng Anh</h1>
+  app.innerHTML = `<div id="today"></div><h1>Bài học tiếng Anh</h1>
     <p>Chọn một film, video hoặc bài nghe. Khi cần, bạn có thể bật chữ, xem lời thoại hoặc chỉ nghe.</p>
     <input id="search" type="search" placeholder="Tìm theo tên…" aria-label="Tìm theo tên" value="${esc(filter.q)}">
     <div class="bar">
@@ -332,9 +386,16 @@ async function showLibrary() {
   const list = document.getElementById("list");
   let lessons = null;
 
+  const today = document.getElementById("today");
+  today.onclick = (e) => {
+    const b = e.target.closest("[data-forget]");
+    if (b) { Progress.forget(b.dataset.forget); today.innerHTML = todayPanel(lessons); today.querySelector("details")?.setAttribute("open", ""); }
+  };
+
   function draw() {
     remember(filter);
     if (!lessons) return;
+    today.innerHTML = todayPanel(lessons);
     const films = new Map();
     for (const l of lessons) {
       if (!films.has(l.film_id)) films.set(l.film_id, []);
@@ -580,7 +641,7 @@ async function showFilm(id) {
     const rows = (parts) => parts.map((l) => `
         <a class="part" href="${withLevel(`/learn/${encodeURIComponent(l.id)}`, level)}">
           ${cover(l)}
-          <span><strong>${esc(l.title)}</strong><small>${esc(l.level)} · ${clock(l.duration || 0)}</small></span>
+          <span><strong>${esc(l.title)}</strong><small>${esc(l.level)} · ${clock(l.duration || 0)}${l.guided ? ` · ${(Progress.lesson(l.id).done || []).length}/${STEPS.length} bước` : ""}</small></span>
         </a>`).join("");
     const tools = (ep) => (ep.device ? `<div class="episode-tools">
         <a class="btn" href="/listen/${encodeURIComponent(ep.episode_id)}">Nghe cả tập</a>
@@ -639,6 +700,7 @@ async function showLesson(id) {
   }
   catch (e) { app.textContent = e.message; return; }
   document.title = `${lesson.title} · AutoFilm`;
+  if (lesson.guided && !new URLSearchParams(location.search).has("free")) { showGuided(lesson); return; }
   const src = lesson.source_url ? `<a href="${esc(lesson.source_url)}" target="_blank" rel="noopener">${esc(lesson.source_title)}</a>` : esc(lesson.source_title);
 
   const audioOnly = lesson.media === "audio";

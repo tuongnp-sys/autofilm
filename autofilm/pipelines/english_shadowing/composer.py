@@ -24,9 +24,10 @@ def lesson_lines(clip: EnglishClipPlan) -> list[dict[str, Any]]:
         start = min(max(line.start - clip.start, 0.0), duration)
         end = min(max(line.end - clip.start, start), duration)
         if end > start and line.en.strip():
-            lines.append(
-                {"id": line.id, "start": round(start, 3), "end": round(end, 3), "en": line.en.strip(), "vi": line.vi.strip()}
-            )
+            item: dict[str, Any] = {"id": line.id, "start": round(start, 3), "end": round(end, 3), "en": line.en.strip(), "vi": line.vi.strip()}
+            if clip.guided:
+                item.update(speaker=line.speaker, tip=line.tip, key=line.key)
+            lines.append(item)
     return lines
 
 
@@ -47,6 +48,7 @@ def build_lesson(
 ) -> dict[str, Any]:
     lines = lesson_lines(clip)
     return {
+        **({"guided": True} if clip.guided else {}),
         "id": lesson_id,
         "title": clip.title,
         "level": clip.level,
