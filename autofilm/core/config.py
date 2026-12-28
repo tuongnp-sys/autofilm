@@ -78,6 +78,13 @@ def _read_yaml(path: Path) -> dict[str, Any]:
     return data
 
 
+def load_preset(name: str) -> dict[str, Any]:
+    path = ROOT_DIR / "config" / "presets" / f"{name}.yaml"
+    if not path.exists():
+        raise FileNotFoundError(f"Preset not found: {path}")
+    return _read_yaml(path)
+
+
 @lru_cache(maxsize=1)
 def get_settings() -> Settings:
     load_dotenv(ROOT_DIR / ".env")

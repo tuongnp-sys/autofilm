@@ -21,11 +21,24 @@ def find_binary(name: str) -> str:
     raise ProviderError(f"{name} was not found on PATH")
 
 
-def run_cmd(args: list[str]) -> subprocess.CompletedProcess[str]:
-    result = subprocess.run(args, capture_output=True, text=True, check=False)
+def run_cmd(args: list[str], cwd: Path | None = None) -> subprocess.CompletedProcess[str]:
+    result = subprocess.run(
+        args,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        errors="replace",
+        check=False,
+        cwd=cwd,
+        stdin=subprocess.DEVNULL,
+    )
     if result.returncode != 0:
         raise ProviderError(f"Command failed ({result.returncode}): {' '.join(args)}\n{result.stderr[-2000:]}")
     return result
+
+
+def ffmpeg(args: list[str], cwd: Path | None = None) -> None:
+    run_cmd([find_binary("ffmpeg"), "-hide_banner", "-loglevel", "error", "-y", *args], cwd=cwd)
 
 
 def probe(path: Path) -> dict:
@@ -59,11 +72,37 @@ def _encode_args() -> list[str]:
         media.ffmpeg_preset,
         "-crf",
         str(media.crf),
+        "-pix_fmt",
+        "yuv420p",
+        "-r",
+        "30",
         "-c:a",
         media.audio_codec,
+        "-b:a",
+        "160k",
+        "-ar",
+        "48000",
+        "-ac",
+        "2",
         "-movflags",
         "+faststart",
     ]
+
+
+def encode_args() -> list[str]:
+    return _encode_args()
+
+
+def extract_audio(source: Path, output: Path) -> Path:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg(["-i", str(source), "-vn", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", str(output)])
+    return output
+
+
+def compress_audio(source: Path, output: Path) -> Path:
+    output.parent.mkdir(parents=True, exist_ok=True)
+    ffmpeg(["-i", str(source), "-vn", "-ac", "1", "-ar", "16000", "-b:a", "48k", str(output)])
+    return output
 
 
 def cut_clip(source: Path, output: Path, start: float, end: float) -> Path:
@@ -189,23 +228,12 @@ def concat_videos(clips: list[Path], output: Path) -> Path:
         raise ValueError("concat_videos requires at least one clip")
     output.parent.mkdir(parents=True, exist_ok=True)
     list_file = output.with_suffix(".concat.txt")
-    lines = [f"file '{clip.resolve().as_posix()}'" for clip in clips]
+    lines = ["file '" + clip.resolve().as_posix().replace("'", "'\\''") + "'" for clip in clips]
     list_file.write_text("\n".join(lines) + "\n", encoding="utf-8")
-    ffmpeg = find_binary("ffmpeg")
-    run_cmd(
-        [
-            ffmpeg,
-            "-y",
-            "-f",
-            "concat",
-            "-safe",
-            "0",
-            "-i",
-            str(list_file),
-            *_encode_args(),
-            str(output),
-        ]
-    )
+    try:
+        ffmpeg(["-f", "concat", "-safe", "0", "-i", str(list_file), *_encode_args(), str(output)])
+    finally:
+        list_file.unlink(missing_ok=True)
     return output
 
 
@@ -213,8 +241,10 @@ def mix_bgm(video: Path, bgm: Path, output: Path, *, bgm_volume: float = 0.18) -
     output.parent.mkdir(parents=True, exist_ok=True)
     ffmpeg = find_binary("ffmpeg")
     filter_complex = (
-        f"[1:a]volume={bgm_volume},aloop=loop=-1:size=2e9[bgm];"
-        "[0:a][bgm]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=250[a]"
+        "[0:a]asplit=2[voice][key];"
+        f"[1:a]volume={bgm_volume}[bgm];"
+        "[bgm][key]sidechaincompress=threshold=0.05:ratio=8:attack=20:release=250[ducked];"
+        "[voice][ducked]amix=inputs=2:duration=first:normalize=0[a]"
     )
     run_cmd(
         [
@@ -222,6 +252,8 @@ def mix_bgm(video: Path, bgm: Path, output: Path, *, bgm_volume: float = 0.18) -
             "-y",
             "-i",
             str(video),
+            "-stream_loop",
+            "-1",
             "-i",
             str(bgm),
             "-filter_complex",

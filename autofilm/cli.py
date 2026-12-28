@@ -65,7 +65,10 @@ def doctor() -> None:
 
     llm = LLMClient(settings)
     asr = ASRClient(settings)
-    rows.append(_check("llm:fallback", True, ", ".join(llm.available()) or "no cloud key yet; local JSON edit later"))
+    if llm.available():
+        rows.append(_check("llm:fallback", True, ", ".join(llm.available())))
+    else:
+        rows.append(("llm:fallback", "SKIP", "no key; heuristic + MyMemory fallback"))
     rows.append(_check("asr:fallback", bool(asr.available()), ", ".join(asr.available()) or "none"))
     rows.append(_check("tts", True, TTSClient(settings).default_voice("en")))
     rows.append(_check("app_url", settings.has_env("APP_URL"), settings.env("APP_URL") or "unset"))
@@ -108,6 +111,75 @@ def demo(
     console.print(f"[green]Demo job {state.job_id} -> {state.status.value}[/green]")
     for step in state.steps:
         console.print(f"  - {step.name}: {step.status.value} {step.artifact or ''}")
+
+
+@app.command()
+def search(
+    query: str = typer.Argument(..., help="Topic to search on YouTube"),
+    limit: int = typer.Option(5, help="Number of results"),
+    any_license: bool = typer.Option(False, "--any-license", help="Do not restrict to Creative Commons"),
+) -> None:
+    """Find source videos (Creative Commons by default)."""
+    from autofilm.providers.downloader import search_videos
+
+    results = search_videos(query, limit=limit, creative_commons=not any_license)
+    for item in results:
+        duration = f"{int(item['duration'])}s" if item.get("duration") else "?"
+        console.print(f"[bold]{item['title']}[/bold] ({duration}) - {item.get('uploader') or ''}", highlight=False)
+        console.print(f"  {item['url']}", highlight=False, soft_wrap=True)
+    if not results:
+        console.print("No results.")
+
+
+@app.command()
+def english(
+    source: str | None = typer.Argument(None, help="Video URL or local video file"),
+    job_id: str | None = typer.Option(None, help="Resume an existing english_shadowing job"),
+    aspect: str = typer.Option("vertical", help="vertical (9:16) or horizontal (16:9)"),
+    clips: int | None = typer.Option(None, help="Number of lessons to produce from this source"),
+    require_cc: bool = typer.Option(False, "--require-cc", help="Only accept Creative Commons videos"),
+    max_duration: float | None = typer.Option(None, help="Reject source videos longer than this many seconds"),
+    pause_for_review: bool = typer.Option(False, "--pause-for-review", help="Stop after 03_plan.json is written"),
+    from_step: str | None = typer.Option(None, help="Re-run from: ingest, transcribe, plan, assets, compose"),
+    scale: float = typer.Option(1.0, help="Output resolution scale, e.g. 0.5 for a quick preview"),
+) -> None:
+    """Create English listening and shadowing videos."""
+    from autofilm.pipelines.english_shadowing.pipeline import STEP_NAMES, run_english_shadowing
+
+    def report(name: str) -> None:
+        console.print(f"[cyan]({STEP_NAMES.index(name) + 1}/{len(STEP_NAMES)}) {name}...[/cyan]")
+
+    store = ProjectStore()
+    try:
+        state = run_english_shadowing(
+            source,
+            job_id=job_id,
+            aspect=aspect,
+            clips=clips,
+            require_cc=require_cc,
+            max_duration=max_duration,
+            scale=scale,
+            pause_for_review=pause_for_review,
+            from_step=from_step,
+            on_step=report,
+            store=store,
+        )
+    except (ValueError, FileNotFoundError, RuntimeError) as exc:
+        console.print(f"[red]Error:[/red] {exc}", highlight=False, soft_wrap=True)
+        raise typer.Exit(code=1) from exc
+
+    job_dir = store.job_dir(state.job_id)
+    if state.input.get("llm_error"):
+        console.print(f"[yellow]LLM unavailable, used fallback curation:[/yellow] {state.input['llm_error']}", highlight=False)
+    plan_path = job_dir / "03_plan.json"
+    if plan_path.exists():
+        plan = store.read_json(state.job_id, "03_plan.json")
+        console.print(f"Curated by: {plan.get('curated_by')}")
+    if state.status.value == "paused":
+        console.print(f"[yellow]Paused for review.[/yellow] Edit {plan_path}", soft_wrap=True)
+        console.print(f"Then run: python -m autofilm english --job-id {state.job_id}", soft_wrap=True)
+        return
+    console.print(f"[green]Done:[/green] {job_dir / '05_output'}", soft_wrap=True)
 
 
 @app.command("tts-smoke")

@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+import logging
+import os
+import subprocess
 from pathlib import Path
 
 import httpx
@@ -7,6 +10,23 @@ import httpx
 from autofilm.core.config import Settings, get_settings
 from autofilm.core.models import Transcript, TranscriptSegment, WordTiming
 from autofilm.providers.base import ASRProvider, ProviderError
+
+
+def decode_audio(path: Path):
+    """Decode to 16 kHz mono float32 with FFmpeg, independent of the PyAV version."""
+    import numpy as np
+
+    from autofilm.media.ffmpeg_ops import find_binary
+
+    result = subprocess.run(
+        [find_binary("ffmpeg"), "-v", "error", "-i", str(path), "-vn", "-ac", "1", "-ar", "16000", "-f", "f32le", "-"],
+        capture_output=True,
+        check=False,
+        stdin=subprocess.DEVNULL,
+    )
+    if result.returncode != 0:
+        raise ProviderError(f"Could not decode audio: {result.stderr.decode('utf-8', 'replace')[-500:]}")
+    return np.frombuffer(result.stdout, dtype=np.float32)
 
 
 class GroqASRProvider(ASRProvider):
@@ -19,19 +39,24 @@ class GroqASRProvider(ASRProvider):
 
     def transcribe(self, audio_path: Path, *, language: str | None = "en") -> Transcript:
         headers = {"Authorization": f"Bearer {self.api_key}"}
-        data = {
+        data: dict = {
             "model": self.model,
             "response_format": "verbose_json",
-            "timestamp_granularities[]": "word",
+            "timestamp_granularities[]": ["word", "segment"],
         }
         if language:
             data["language"] = language
-        with audio_path.open("rb") as handle, httpx.Client(timeout=self.timeout) as client:
+        upload = audio_path
+        if audio_path.stat().st_size > 20 * 1024 * 1024:
+            from autofilm.media.ffmpeg_ops import compress_audio
+
+            upload = compress_audio(audio_path, audio_path.with_suffix(".groq.mp3"))
+        with upload.open("rb") as handle, httpx.Client(timeout=self.timeout) as client:
             response = client.post(
                 "https://api.groq.com/openai/v1/audio/transcriptions",
                 headers=headers,
                 data=data,
-                files={"file": (audio_path.name, handle, "application/octet-stream")},
+                files={"file": (upload.name, handle, "application/octet-stream")},
             )
         if response.status_code >= 400:
             raise ProviderError(f"groq ASR HTTP {response.status_code}: {response.text[:400]}")
@@ -50,6 +75,8 @@ class FasterWhisperASRProvider(ASRProvider):
 
     def _load(self):
         if self._model is None:
+            os.environ.setdefault("HF_HUB_DISABLE_SYMLINKS_WARNING", "1")
+            logging.getLogger("huggingface_hub").setLevel(logging.ERROR)
             from faster_whisper import WhisperModel
 
             self._model = WhisperModel(
@@ -62,7 +89,7 @@ class FasterWhisperASRProvider(ASRProvider):
     def transcribe(self, audio_path: Path, *, language: str | None = "en") -> Transcript:
         model = self._load()
         segments_iter, info = model.transcribe(
-            str(audio_path),
+            decode_audio(audio_path),
             language=language,
             word_timestamps=True,
             vad_filter=True,
@@ -110,7 +137,8 @@ def _from_verbose_json(payload: dict, source: str) -> Transcript:
                 end=float(word.get("end") or 0.0),
             )
             for word in raw_words
-            if start <= float(word.get("start") or 0.0) <= end and str(word.get("word") or "").strip()
+            if start <= (float(word.get("start") or 0.0) + float(word.get("end") or 0.0)) / 2 < end
+            and str(word.get("word") or "").strip()
         ]
         segments.append(
             TranscriptSegment(

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import time
 from pathlib import Path
 from typing import Any
 
@@ -13,9 +14,11 @@ from autofilm.providers.base import ProviderError, TTSProvider
 class EdgeTTSProvider(TTSProvider):
     name = "edge_tts"
 
-    async def synthesize(self, text: str, output_path: Path, *, voice: str) -> list[dict[str, Any]]:
+    async def synthesize(
+        self, text: str, output_path: Path, *, voice: str, boundary: str = "WordBoundary"
+    ) -> list[dict[str, Any]]:
         output_path.parent.mkdir(parents=True, exist_ok=True)
-        communicate = edge_tts.Communicate(text, voice=voice, boundary="WordBoundary")
+        communicate = edge_tts.Communicate(text, voice=voice, boundary=boundary, max_retries=0)
         words: list[dict[str, Any]] = []
         audio = bytearray()
         async for chunk in communicate.stream():
@@ -56,4 +59,19 @@ class TTSClient:
         voice: str | None = None,
     ) -> list[dict[str, Any]]:
         chosen = voice or self.default_voice(language)
-        return asyncio.run(self.provider.synthesize(text, output_path, voice=chosen))
+        fallback = "vi-VN-NamMinhNeural" if chosen.startswith("vi") else "en-US-GuyNeural"
+        last_error: Exception | None = None
+        attempts = [
+            (chosen, "WordBoundary"),
+            (chosen, "WordBoundary"),
+            (chosen, "SentenceBoundary"),
+            (fallback, "WordBoundary"),
+            (chosen, "WordBoundary"),
+        ]
+        for attempt, (candidate, boundary) in enumerate(attempts):
+            try:
+                return asyncio.run(self.provider.synthesize(text, output_path, voice=candidate, boundary=boundary))
+            except Exception as exc:  # noqa: BLE001 - edge-tts raises several transient errors
+                last_error = exc
+                time.sleep(0.8 * (attempt + 1))
+        raise ProviderError(f"edge-tts failed: {last_error}")

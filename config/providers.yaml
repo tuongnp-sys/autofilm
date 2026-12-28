@@ -2,16 +2,16 @@
 # Override per machine with environment variables when needed.
 
 llm:
-  timeout_seconds: 60
+  timeout_seconds: 120
   max_retries: 3
   providers:
     - name: gemini
       enabled: true
-      model: gemini-2.5-flash
+      model: gemini-helium
       api_key_env: GEMINI_API_KEY
     - name: groq
       enabled: true
-      model: llama-3.3-70b-versatile
+      model: openai/gpt-oss-120b
       api_key_env: GROQ_API_KEY
     - name: openrouter
       enabled: true

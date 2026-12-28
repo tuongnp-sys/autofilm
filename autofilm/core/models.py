@@ -17,6 +17,7 @@ class StepStatus(str, Enum):
     done = "done"
     failed = "failed"
     skipped = "skipped"
+    paused = "paused"
 
 
 class WordTiming(BaseModel):
@@ -53,6 +54,14 @@ class VocabItem(BaseModel):
     kind: Literal["word", "phrasal_verb", "idiom", "collocation"] = "word"
 
 
+class LessonLine(BaseModel):
+    id: int
+    start: float
+    end: float
+    en: str
+    vi: str = ""
+
+
 class EnglishClipPlan(BaseModel):
     clip_id: str
     start: float
@@ -61,8 +70,19 @@ class EnglishClipPlan(BaseModel):
     title: str
     transcript_en: str
     translation_vi: str
+    lines: list[LessonLine] = Field(default_factory=list)
     vocab: list[VocabItem] = Field(default_factory=list)
+    description: str = ""
+    hashtags: list[str] = Field(default_factory=list)
     notes: str | None = None
+
+
+class EnglishLessonPlan(BaseModel):
+    source_title: str = ""
+    source_url: str = ""
+    license: str | None = None
+    curated_by: str = "heuristic"
+    clips: list[EnglishClipPlan] = Field(default_factory=list)
 
 
 class StoryScene(BaseModel):

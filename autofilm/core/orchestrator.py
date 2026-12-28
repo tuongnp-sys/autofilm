@@ -21,8 +21,13 @@ class Orchestrator:
         *,
         resume: bool = True,
         from_step: str | None = None,
+        stop_after: str | None = None,
+        on_step: Callable[[str], None] | None = None,
     ) -> JobState:
         step_names = [name for name, _ in steps]
+        for requested in (from_step, stop_after):
+            if requested and requested not in step_names:
+                raise ValueError(f"Unknown step '{requested}'. Available: {', '.join(step_names)}")
         state = self.store.ensure_steps(state, step_names)
         state.status = StepStatus.running
         state.error = None
@@ -30,8 +35,6 @@ class Orchestrator:
 
         start_index = 0
         if from_step:
-            if from_step not in step_names:
-                raise ValueError(f"Unknown step '{from_step}'. Available: {', '.join(step_names)}")
             start_index = step_names.index(from_step)
             for name in step_names[start_index:]:
                 step = state.step(name)
@@ -47,10 +50,14 @@ class Orchestrator:
             if resume and from_step is None and step.status == StepStatus.done:
                 continue
 
+            for later in step_names[index + 1 :]:
+                state.step(later).status = StepStatus.pending
             step.status = StepStatus.running
             step.started_at = utc_now()
             step.error = None
             self.store.save_state(state)
+            if on_step:
+                on_step(name)
             try:
                 artifact = fn(state, self.store)
                 step.status = StepStatus.done
@@ -66,6 +73,13 @@ class Orchestrator:
                 state.error = step.error
                 self.store.save_state(state)
                 raise
+
+            if stop_after == name and index < len(steps) - 1:
+                for later in step_names[index + 1 :]:
+                    state.step(later).status = StepStatus.pending
+                state.status = StepStatus.paused
+                self.store.save_state(state)
+                return state
 
         state.status = StepStatus.done
         self.store.save_state(state)

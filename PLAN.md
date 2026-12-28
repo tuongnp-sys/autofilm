@@ -52,7 +52,8 @@ Mọi dịch vụ ngoài đều đi qua lớp `Provider` để tự động chuy
 ```text
 autofilm/
 ├── PLAN.md                         # Bản kế hoạch & kiến trúc dự án
-├── requirements.txt                # Danh sách thư viện Python
+├── requirements.txt                # Thư viện web cho Vercel
+├── requirements-factory.txt        # Thư viện xưởng dựng phim local
 ├── .env.example                    # Mẫu khóa API miễn phí
 ├── .gitignore
 ├── config/
@@ -74,6 +75,7 @@ autofilm/
 │   │   ├── llm.py                  # Gemini + Groq + OpenRouter với retry & fallback
 │   │   ├── asr.py                  # Groq Whisper + faster-whisper local
 │   │   ├── tts.py                  # edge-tts kèm xuất word timestamps
+│   │   ├── language.py             # Dịch & IPA dự phòng không cần key
 │   │   ├── downloader.py           # Wrapper yt-dlp (tải video, metadata, phụ đề, lọc giấy phép)
 │   │   ├── stock.py                # Pexels + Pixabay API client
 │   │   └── image_ai.py             # Free AI Image provider (Pollinations / HF / Cloudflare)
@@ -85,6 +87,7 @@ autofilm/
 │       ├── base.py                 # BasePipeline interface
 │       ├── english_shadowing/      # [Pipeline 1] Tuyển chọn & dựng video luyện nghe-nói tiếng Anh
 │       │   ├── pipeline.py
+│       │   ├── curation.py
 │       │   ├── prompts.py
 │       │   └── composer.py
 │       └── story_shorts/           # [Pipeline 2] Kể chuyện / Kiến thức (Stock + Ảnh AI + TTS)
@@ -122,21 +125,21 @@ autofilm/
 
 ### Milestone 2 — Pipeline 1 (MVP): Video Luyện Nghe–Nói Tiếng Anh (`english_shadowing`)
 **Mục tiêu:** Đưa vào 1 URL video tiếng Anh (hoặc file MP4 local) → tự động tuyển chọn đoạn hay và xuất ra video luyện nghe–nói hoàn chỉnh (9:16 hoặc 16:9).
-- [ ] **Step 1 — Ingest (`downloader.py`):** Tải video nguồn qua `python -m yt_dlp` (có tùy chọn tìm kiếm/ưu tiên Creative Commons hoặc nhận file local), tách audio chuẩn 16kHz WAV cho ASR.
-- [ ] **Step 2 — Transcribe & Align:** Bóc băng có timestamp chính xác từng từ (`02_transcript.json`).
-- [ ] **Step 3 — AI Curation & Lesson Design:**
+- [x] **Step 1 — Ingest (`downloader.py`):** Tải video nguồn qua `python -m yt_dlp` (có tùy chọn tìm kiếm/ưu tiên Creative Commons hoặc nhận file local), tách audio chuẩn 16kHz WAV cho ASR.
+- [x] **Step 2 — Transcribe & Align:** Bóc băng có timestamp chính xác từng từ (`02_transcript.json`).
+- [x] **Step 3 — AI Curation & Lesson Design:**
   - Quét transcript, tuyển chọn **1–3 đoạn hội thoại đắt giá nhất** (15–45 giây, trọn vẹn ngữ cảnh, phát âm rõ, giàu cụm từ thực tế).
   - Gắn nhãn trình độ (`A2` / `B1` / `B2`), dịch tiếng Việt tự nhiên theo ngữ cảnh giao tiếp.
   - Trích xuất **3–5 từ vựng / phrasal verbs / idioms** kèm phiên âm **IPA**, nghĩa tiếng Việt và câu ví dụ.
   - Lưu ra `03_plan.json` (hỗ trợ chế độ `--pause-for-review` để người dùng chỉnh tay câu chữ trước khi render).
-- [ ] **Step 4 — Assets & Subtitles (`subtitles.py`, `cards.py`):**
+- [x] **Step 4 — Assets & Subtitles (`subtitles.py`, `cards.py`):**
   - Sinh phụ đề `.ASS`: chế độ chỉ tiếng Anh (Vòng 1), song ngữ Anh–Việt kèm tô màu nổi từ vựng mục tiêu (Vòng 2).
   - Sinh thẻ tiêu đề (Intro), thẻ phân vòng (`Lần 1: Nghe tự nhiên` → `Lần 2: Nghe chậm 0.8x + Song ngữ` → `Lần 3: Nhại theo / Shadowing`), và thẻ tổng hợp từ vựng (Outro) bằng `Pillow`.
   - Tạo giọng đọc nhắc từ vựng cuối bài bằng `edge-tts`.
-- [ ] **Step 5 — Compose & Export:**
+- [x] **Step 5 — Compose & Export:**
   - Ghép 3 vòng học tập + khoảng dừng Shadowing (tự tính thời lượng dừng = `1.2x` độ dài từng câu + thanh đếm ngược trực quan).
   - Xuất `.mp4` chuẩn `1080x1920` (TikTok/Shorts/Reels) hoặc `1920x1080` (YouTube) + sinh `metadata.txt` (tiêu đề, mô tả, hashtag).
-- [ ] **Nghiệm thu Milestone 2:** Chạy thử end-to-end trên 1 video tiếng Anh công khai / mẫu local, kiểm tra đồng bộ âm–hình–phụ đề và hiển thị tiếng Việt + IPA không lỗi font.
+- [x] **Nghiệm thu Milestone 2:** Chạy thử end-to-end trên 1 video tiếng Anh công khai / mẫu local, kiểm tra đồng bộ âm–hình–phụ đề và hiển thị tiếng Việt + IPA không lỗi font.
 
 ### Milestone 3 — Pipeline 2 (Đa thể loại): Video Kể Chuyện / Kiến Thức (`story_shorts`)
 **Mục tiêu:** Chứng minh tính đa thể loại của lõi xưởng — chỉ cần nhập 1 chủ đề hoặc ý tưởng → xuất video hoàn chỉnh 0đ.

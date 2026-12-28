@@ -22,18 +22,18 @@ def extract_json(text: str) -> Any:
     try:
         return json.loads(candidate)
     except json.JSONDecodeError:
-        start_obj = candidate.find("{")
-        start_arr = candidate.find("[")
-        starts = [index for index in (start_obj, start_arr) if index >= 0]
+        starts = [index for index in (candidate.find("{"), candidate.find("[")) if index >= 0]
         if not starts:
             raise ProviderError("LLM response did not contain JSON")
-        start = min(starts)
-        end_obj = candidate.rfind("}")
-        end_arr = candidate.rfind("]")
-        end = max(end_obj, end_arr)
-        if end <= start:
-            raise ProviderError("LLM JSON payload was incomplete")
-        return json.loads(candidate[start : end + 1])
+        try:
+            payload, _ = json.JSONDecoder().raw_decode(candidate[min(starts) :])
+        except json.JSONDecodeError as exc:
+            raise ProviderError(f"LLM JSON payload was invalid: {exc}") from exc
+        return payload
+
+
+class RetryableProviderError(ProviderError):
+    """Transient failure worth retrying on the same provider."""
 
 
 class GeminiProvider(LLMProvider):
@@ -49,23 +49,24 @@ class GeminiProvider(LLMProvider):
             "https://generativelanguage.googleapis.com/v1beta/models/"
             f"{self.model}:generateContent"
         )
-        contents = []
-        if system:
-            contents.append({"role": "user", "parts": [{"text": system}]})
-            contents.append({"role": "model", "parts": [{"text": "Understood."}]})
         user_text = prompt if not json_mode else f"{prompt}\n\nReturn valid JSON only."
-        contents.append({"role": "user", "parts": [{"text": user_text}]})
-        payload: dict[str, Any] = {"contents": contents}
+        payload: dict[str, Any] = {"contents": [{"role": "user", "parts": [{"text": user_text}]}]}
+        if system:
+            payload["systemInstruction"] = {"parts": [{"text": system}]}
         if json_mode:
             payload["generationConfig"] = {"responseMimeType": "application/json"}
         with httpx.Client(timeout=self.timeout) as client:
-            response = client.post(url, params={"key": self.api_key}, json=payload)
+            response = client.post(url, headers={"x-goog-api-key": self.api_key}, json=payload)
             _raise_for_status(response, self.name)
             data = response.json()
         try:
-            return data["candidates"][0]["content"]["parts"][0]["text"]
+            parts = data["candidates"][0]["content"]["parts"]
+            text = "".join(part.get("text", "") for part in parts if not part.get("thought"))
         except (KeyError, IndexError, TypeError) as exc:
-            raise ProviderError(f"Unexpected Gemini response: {data}") from exc
+            raise ProviderError(f"Unexpected Gemini response: {str(data)[:400]}") from exc
+        if not text:
+            raise ProviderError("Gemini returned an empty response")
+        return text
 
 
 class OpenAICompatProvider(LLMProvider):
@@ -83,7 +84,7 @@ class OpenAICompatProvider(LLMProvider):
         user_text = prompt if not json_mode else f"{prompt}\n\nReturn valid JSON only."
         messages.append({"role": "user", "content": user_text})
         payload: dict[str, Any] = {"model": self.model, "messages": messages, "temperature": 0.2}
-        if json_mode:
+        if json_mode and self.name != "openrouter":
             payload["response_format"] = {"type": "json_object"}
         headers = {"Authorization": f"Bearer {self.api_key}", "Content-Type": "application/json"}
         if self.name == "openrouter":
@@ -94,14 +95,19 @@ class OpenAICompatProvider(LLMProvider):
             _raise_for_status(response, self.name)
             data = response.json()
         try:
-            return data["choices"][0]["message"]["content"]
+            text = data["choices"][0]["message"]["content"]
         except (KeyError, IndexError, TypeError) as exc:
-            raise ProviderError(f"Unexpected {self.name} response: {data}") from exc
+            raise ProviderError(f"Unexpected {self.name} response: {str(data)[:400]}") from exc
+        if not text:
+            raise ProviderError(f"{self.name} returned an empty response")
+        return text
 
 
 def _raise_for_status(response: httpx.Response, provider: str) -> None:
     if response.status_code == 429:
-        raise ProviderError(f"{provider} rate limited (429)")
+        raise RetryableProviderError(f"{provider} rate limited (429)")
+    if response.status_code >= 500:
+        raise RetryableProviderError(f"{provider} HTTP {response.status_code}: {response.text[:400]}")
     if response.status_code >= 400:
         raise ProviderError(f"{provider} HTTP {response.status_code}: {response.text[:400]}")
 
@@ -110,6 +116,7 @@ class LLMClient:
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         self.providers = self._build_providers()
+        self.last_provider: str | None = None
 
     def _build_providers(self) -> list[LLMProvider]:
         built: list[LLMProvider] = []
@@ -147,7 +154,7 @@ class LLMClient:
     def available(self) -> list[str]:
         return [provider.name for provider in self.providers]
 
-    def complete(self, prompt: str, *, system: str | None = None, json_mode: bool = False) -> str:
+    def _run(self, prompt: str, system: str | None, json_mode: bool, parse: bool) -> Any:
         if not self.providers:
             raise ProviderError(
                 "No LLM API key configured. Set GEMINI_API_KEY, GROQ_API_KEY, or OPENROUTER_API_KEY."
@@ -157,13 +164,21 @@ class LLMClient:
         for provider in self.providers:
             for attempt in range(1, retries + 1):
                 try:
-                    return provider.complete(prompt, system=system, json_mode=json_mode)
-                except Exception as exc:  # noqa: BLE001 - fallback across free providers
+                    text = provider.complete(prompt, system=system, json_mode=json_mode)
+                    result = extract_json(text) if parse else text
+                    self.last_provider = provider.name
+                    return result
+                except (RetryableProviderError, httpx.TransportError) as exc:
                     errors.append(f"{provider.name} attempt {attempt}: {exc}")
                     if attempt < retries:
-                        time.sleep(min(2 ** attempt, 8))
+                        time.sleep(min(2**attempt, 8))
+                except Exception as exc:  # noqa: BLE001 - fallback across free providers
+                    errors.append(f"{provider.name}: {exc}")
+                    break
         raise ProviderError("All LLM providers failed: " + " | ".join(errors))
 
+    def complete(self, prompt: str, *, system: str | None = None, json_mode: bool = False) -> str:
+        return self._run(prompt, system, json_mode, parse=False)
+
     def complete_json(self, prompt: str, *, system: str | None = None) -> Any:
-        text = self.complete(prompt, system=system, json_mode=True)
-        return extract_json(text)
+        return self._run(prompt, system, True, parse=True)
