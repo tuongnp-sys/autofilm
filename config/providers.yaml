@@ -1,0 +1,47 @@
+# AutoFilm free-tier provider order and model defaults.
+# Override per machine with environment variables when needed.
+
+llm:
+  timeout_seconds: 60
+  max_retries: 3
+  providers:
+    - name: gemini
+      enabled: true
+      model: gemini-2.5-flash
+      api_key_env: GEMINI_API_KEY
+    - name: groq
+      enabled: true
+      model: llama-3.3-70b-versatile
+      api_key_env: GROQ_API_KEY
+    - name: openrouter
+      enabled: true
+      model: openrouter/free
+      api_key_env: OPENROUTER_API_KEY
+
+asr:
+  timeout_seconds: 180
+  providers:
+    - name: groq
+      enabled: true
+      model: whisper-large-v3
+      api_key_env: GROQ_API_KEY
+    - name: faster_whisper
+      enabled: true
+      model: base
+      device: cpu
+      compute_type: int8
+
+tts:
+  default_voice_en: en-US-JennyNeural
+  default_voice_vi: vi-VN-HoaiMyNeural
+
+media:
+  ffmpeg_preset: veryfast
+  video_codec: libx264
+  audio_codec: aac
+  crf: 23
+  fonts:
+    regular: C:/Windows/Fonts/segoeui.ttf
+    bold: C:/Windows/Fonts/segoeuib.ttf
+
+workspace_dir: workspace

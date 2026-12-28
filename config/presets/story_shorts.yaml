@@ -1,0 +1,16 @@
+name: story_shorts
+aspect_ratios:
+  vertical:
+    width: 1080
+    height: 1920
+  horizontal:
+    width: 1920
+    height: 1080
+scene:
+  min_seconds: 3
+  max_seconds: 8
+voices:
+  vi: vi-VN-HoaiMyNeural
+  en: en-US-JennyNeural
+ken_burns: true
+bgm_duck_db: -16

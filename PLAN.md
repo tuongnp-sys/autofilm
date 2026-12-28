@@ -111,14 +111,14 @@ autofilm/
 
 ### Milestone 1 — Core Engine & Khung Xương (Nền tảng dùng chung)
 **Mục tiêu:** Chạy được bộ máy lõi độc lập, có kiểm thử cơ bản, sẵn sàng cắm mọi thể loại video.
-- [ ] `autofilm/core/config.py` + `config/providers.yaml`: nạp cấu hình `.env` & danh sách fallback.
-- [ ] `autofilm/core/models.py`: định nghĩa Pydantic schemas cho `JobState`, `WordTiming`, `TranscriptSegment`, `VocabItem`, `EnglishClipPlan`, `StoryScene`.
-- [ ] `autofilm/core/project.py` & `orchestrator.py`: lưu checkpoint sau mỗi bước, hỗ trợ chạy tiếp (`--resume`) hoặc chạy lại từ 1 bước (`--from-step`).
-- [ ] `autofilm/providers/llm.py`: hỗ trợ Gemini Free → Groq Free → OpenRouter Free, ép trả về JSON hợp lệ + tự retry khi lỗi `429`.
-- [ ] `autofilm/providers/asr.py`: tích hợp `Groq Whisper` + `faster-whisper` local (`int8`, word timestamps).
-- [ ] `autofilm/providers/tts.py`: tích hợp `edge-tts` tạo MP3 + danh sách word timings (Anh/Việt).
-- [ ] `autofilm/media/ffmpeg_ops.py`: cắt đoạn chính xác, đổi tốc độ giữ nguyên cao độ giọng (`atempo`), chuyển khung hình `9:16` (blur background hoặc smart crop) và `16:9`, đốt phụ đề `.ASS`, ghép nối nhiều phân đoạn mượt mà, auto-ducking nhạc nền.
-- [ ] `autofilm/cli.py`: lệnh `doctor` (kiểm tra nhanh FFmpeg, API keys, fonts, `.venv`).
+- [x] `autofilm/core/config.py` + `config/providers.yaml`: nạp cấu hình `.env` & danh sách fallback.
+- [x] `autofilm/core/models.py`: định nghĩa Pydantic schemas cho `JobState`, `WordTiming`, `TranscriptSegment`, `VocabItem`, `EnglishClipPlan`, `StoryScene`.
+- [x] `autofilm/core/project.py` & `orchestrator.py`: lưu checkpoint sau mỗi bước, hỗ trợ chạy tiếp (`--resume`) hoặc chạy lại từ 1 bước (`--from-step`).
+- [x] `autofilm/providers/llm.py`: hỗ trợ Gemini Free → Groq Free → OpenRouter Free, ép trả về JSON hợp lệ + tự retry khi lỗi `429`.
+- [x] `autofilm/providers/asr.py`: tích hợp `Groq Whisper` + `faster-whisper` local (`int8`, word timestamps).
+- [x] `autofilm/providers/tts.py`: tích hợp `edge-tts` tạo MP3 + danh sách word timings (Anh/Việt).
+- [x] `autofilm/media/ffmpeg_ops.py`: cắt đoạn chính xác, đổi tốc độ giữ nguyên cao độ giọng (`atempo`), chuyển khung hình `9:16` (blur background hoặc smart crop) và `16:9`, đốt phụ đề `.ASS`, ghép nối nhiều phân đoạn mượt mà, auto-ducking nhạc nền.
+- [x] `autofilm/cli.py`: lệnh `doctor` (kiểm tra nhanh FFmpeg, API keys, fonts, `.venv`).
 
 ### Milestone 2 — Pipeline 1 (MVP): Video Luyện Nghe–Nói Tiếng Anh (`english_shadowing`)
 **Mục tiêu:** Đưa vào 1 URL video tiếng Anh (hoặc file MP4 local) → tự động tuyển chọn đoạn hay và xuất ra video luyện nghe–nói hoàn chỉnh (9:16 hoặc 16:9).

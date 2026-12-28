@@ -1,0 +1,17 @@
+name: english_shadowing
+aspect_ratios:
+  vertical:
+    width: 1080
+    height: 1920
+  horizontal:
+    width: 1920
+    height: 1080
+clip:
+  min_seconds: 15
+  max_seconds: 45
+  max_clips: 3
+slow_speed: 0.8
+shadow_pause_ratio: 1.2
+voices:
+  en: en-US-JennyNeural
+  vi: vi-VN-HoaiMyNeural

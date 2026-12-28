@@ -12,7 +12,8 @@ __pycache__/
 .vercel
 
 # Generated videos, downloads, checkpoints, model caches
-workspace/
+workspace/*
+!workspace/.gitkeep
 *.mp4
 *.mkv
 *.webm
