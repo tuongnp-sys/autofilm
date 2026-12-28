@@ -66,7 +66,7 @@ class EnglishClipPlan(BaseModel):
     clip_id: str
     start: float
     end: float
-    level: Literal["A2", "B1", "B2", "C1"] = "B1"
+    level: Literal["A1", "A2", "B1", "B2", "C1"] = "B1"
     title: str
     transcript_en: str
     translation_vi: str

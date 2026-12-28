@@ -141,6 +141,8 @@ autofilm/
   - Xuất `.mp4` chuẩn `1080x1920` (TikTok/Shorts/Reels) hoặc `1920x1080` (YouTube) + sinh `metadata.txt` (tiêu đề, mô tả, hashtag).
 - [x] **Nghiệm thu Milestone 2:** Chạy thử end-to-end trên 1 video tiếng Anh công khai / mẫu local, kiểm tra đồng bộ âm–hình–phụ đề và hiển thị tiếng Việt + IPA không lỗi font.
 
+**Cập nhật hướng học tiếng Anh:** Trên máy, mỗi bài luôn lưu video sạch giữ nguyên hình và giọng người thật để học offline. Trên web, bài từ YouTube nhúng video gốc và chỉ lưu audio. Mỗi bài kèm audio chỉ nghe, phụ đề rời và lời thoại toàn bài. Người học dùng trình phát web trong `studio/` để bật chữ khi cần, lặp câu, nói theo hoặc chỉ nghe. Nội dung được gom theo Film → Tập → Phần, hỗ trợ cả file .mp3 và lọc theo level.
+
 ### Milestone 3 — Pipeline 2 (Đa thể loại): Video Kể Chuyện / Kiến Thức (`story_shorts`)
 **Mục tiêu:** Chứng minh tính đa thể loại của lõi xưởng — chỉ cần nhập 1 chủ đề hoặc ý tưởng → xuất video hoàn chỉnh 0đ.
 - [ ] `providers/stock.py`: kết nối Pexels API & Pixabay API (tải video/ảnh HD miễn phí theo từ khóa tiếng Anh của từng cảnh).

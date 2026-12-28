@@ -24,14 +24,35 @@ class ProjectStore:
         self.root = Path(root) if root else settings.workspace_dir
         self.root.mkdir(parents=True, exist_ok=True)
 
-    def job_dir(self, job_id: str) -> Path:
-        return self.root / job_id
+    @property
+    def films_dir(self) -> Path:
+        return self.root / "films"
 
-    def create_job(self, pipeline: str, payload: dict[str, Any] | None = None, job_id: str | None = None) -> JobState:
+    def job_dir(self, job_id: str) -> Path:
+        flat = self.root / job_id
+        if flat.exists() or not self.films_dir.is_dir():
+            return flat
+        for film in self.films_dir.iterdir():
+            nested = film / job_id
+            if nested.is_dir():
+                return nested
+        return flat
+
+    def parts_dir(self, job_id: str) -> Path:
+        path = self.job_dir(job_id)
+        return path / ("parts" if path.parent.parent == self.films_dir else "05_output")
+
+    def create_job(
+        self,
+        pipeline: str,
+        payload: dict[str, Any] | None = None,
+        job_id: str | None = None,
+        parent: Path | None = None,
+    ) -> JobState:
         resolved_id = job_id or f"{slugify(pipeline)}-{uuid4().hex[:8]}"
-        path = self.job_dir(resolved_id)
+        path = (parent / resolved_id) if parent else self.job_dir(resolved_id)
         path.mkdir(parents=True, exist_ok=True)
-        for name in JOB_SUBDIRS:
+        for name in (("01_source", "parts") if parent else JOB_SUBDIRS):
             (path / name).mkdir(parents=True, exist_ok=True)
         state = JobState(job_id=resolved_id, pipeline=pipeline, input=payload or {})
         self.save_state(state)
@@ -68,7 +89,8 @@ class ProjectStore:
 
     def list_jobs(self) -> list[JobState]:
         jobs: list[JobState] = []
-        for path in sorted(self.root.glob("*/project.json")):
+        paths = [*self.root.glob("*/project.json"), *self.films_dir.glob("*/*/project.json")]
+        for path in sorted(paths):
             jobs.append(JobState.model_validate_json(path.read_text(encoding="utf-8")))
         return jobs
 

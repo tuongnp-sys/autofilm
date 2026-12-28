@@ -1,26 +1,16 @@
 name: english_shadowing
-aspect_ratios:
-  vertical:
-    width: 1080
-    height: 1920
-  horizontal:
-    width: 1920
-    height: 1080
 clip:
   min_seconds: 15
   max_seconds: 45
   max_clips: 1
   padding: 0.25
-slow_speed: 0.8
+video:
+  max_side: 1280
+  crf: 24
+audio:
+  bitrate: 64k
 shadow_pause_ratio: 1.2
 shadow_pause_min: 1.5
-cards:
-  intro_seconds: 2.5
-  round_seconds: 1.6
-  vocab_gap: 0.5
 vocab:
   min_items: 3
   max_items: 5
-voices:
-  en: en-US-JennyNeural
-  vi: vi-VN-HoaiMyNeural

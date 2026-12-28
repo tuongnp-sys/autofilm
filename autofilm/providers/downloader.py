@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import re
 import shutil
 from dataclasses import asdict, dataclass
 from pathlib import Path
-from urllib.parse import quote_plus
+from urllib.parse import parse_qs, quote_plus, urlparse
 
 from autofilm.media.ffmpeg_ops import find_binary, probe
 from autofilm.providers.base import ProviderError
@@ -17,6 +18,7 @@ class SourceMedia:
     license: str | None = None
     uploader: str | None = None
     duration: float = 0.0
+    youtube_id: str | None = None
 
     def to_dict(self) -> dict:
         return asdict(self)
@@ -25,6 +27,21 @@ class SourceMedia:
 def is_creative_commons(license_name: str | None) -> bool:
     text = (license_name or "").lower()
     return "creative commons" in text or text.startswith("cc ") or "cc-by" in text or "public domain" in text
+
+
+def youtube_id(url: str) -> str | None:
+    parsed = urlparse(url)
+    host = (parsed.hostname or "").lower().removeprefix("www.").removeprefix("m.")
+    parts = [p for p in parsed.path.split("/") if p]
+    candidate = None
+    if host == "youtu.be" and parts:
+        candidate = parts[0]
+    elif host in {"youtube.com", "music.youtube.com", "youtube-nocookie.com"}:
+        if parts and parts[0] == "watch":
+            candidate = parse_qs(parsed.query).get("v", [None])[0]
+        elif len(parts) >= 2 and parts[0] in {"shorts", "embed", "live"}:
+            candidate = parts[1]
+    return candidate if candidate and re.fullmatch(r"[A-Za-z0-9_-]{11}", candidate) else None
 
 
 def _ydl_options(target_dir: Path, **extra) -> dict:
@@ -72,6 +89,20 @@ def search_videos(query: str, *, limit: int = 5, creative_commons: bool = True) 
     return results
 
 
+def peek_title(source: str) -> str:
+    if not source.startswith(("http://", "https://")):
+        return Path(source).stem
+    import yt_dlp
+
+    options = {"quiet": True, "no_warnings": True, "noplaylist": True, "js_runtimes": {"deno": {}, "node": {}}}
+    try:
+        with yt_dlp.YoutubeDL(options) as ydl:
+            info = ydl.extract_info(source, download=False, process=False)
+    except yt_dlp.utils.DownloadError as exc:
+        raise ProviderError(f"yt-dlp failed: {exc}") from exc
+    return (info or {}).get("title") or youtube_id(source) or "video"
+
+
 def fetch_source(
     source: str,
     target_dir: Path,
@@ -98,15 +129,19 @@ def fetch_source(
 
     import yt_dlp
 
+    embed_id = youtube_id(source)
     try:
         with yt_dlp.YoutubeDL(_ydl_options(target_dir)) as ydl:
             info = ydl.extract_info(source, download=False)
-            license_name = info.get("license")
-            if require_cc and not is_creative_commons(license_name):
-                raise ProviderError(f"Video is not Creative Commons licensed (license: {license_name or 'unknown'})")
-            duration = float(info.get("duration") or 0.0)
-            if max_duration and duration > max_duration:
-                raise ProviderError(f"Video is {duration:.0f}s long, above the {max_duration:.0f}s limit")
+        license_name = info.get("license")
+        if require_cc and not is_creative_commons(license_name):
+            raise ProviderError(f"Video is not Creative Commons licensed (license: {license_name or 'unknown'})")
+        duration = float(info.get("duration") or 0.0)
+        if max_duration and duration > max_duration:
+            raise ProviderError(f"Video is {duration:.0f}s long, above the {max_duration:.0f}s limit")
+        if embed_id and info.get("playable_in_embed") is False:
+            raise ProviderError("The owner of this YouTube video does not allow embedding")
+        with yt_dlp.YoutubeDL(_ydl_options(target_dir)) as ydl:
             info = ydl.extract_info(source, download=True)
     except yt_dlp.utils.DownloadError as exc:
         raise ProviderError(f"yt-dlp failed: {exc}") from exc
@@ -114,9 +149,9 @@ def fetch_source(
     downloads = info.get("requested_downloads") or []
     path = Path(downloads[0]["filepath"]) if downloads and downloads[0].get("filepath") else None
     if path is None or not path.exists():
-        candidates = [p for p in target_dir.glob("source.*") if p.suffix.lower() in {".mp4", ".mkv", ".webm"}]
+        candidates = [p for p in target_dir.glob("source.*") if p.suffix.lower() not in {".part", ".ytdl", ".json"}]
         if not candidates:
-            raise ProviderError("yt-dlp finished without producing a video file")
+            raise ProviderError("yt-dlp finished without producing a media file")
         path = candidates[0]
     return SourceMedia(
         path=str(path),
@@ -125,4 +160,5 @@ def fetch_source(
         license=info.get("license"),
         uploader=info.get("uploader") or info.get("channel"),
         duration=float(info.get("duration") or 0.0),
+        youtube_id=embed_id,
     )

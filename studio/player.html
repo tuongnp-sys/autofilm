@@ -1,0 +1,981 @@
+<!doctype html>
+<html lang="vi">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="strict-origin-when-cross-origin">
+<meta name="theme-color" content="#0f1419">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="AutoFilm">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icon-192.png">
+<link rel="apple-touch-icon" href="/icon-180.png">
+<title>AutoFilm · Học tiếng Anh</title>
+<style>
+  :root { --bg:#0f1419; --card:#18222d; --line:#2b3b4c; --text:#e8eef5; --muted:#a9b8c8; --gold:#ffc830; --sky:#a8e7ff; }
+  * { box-sizing: border-box; }
+  body { margin:0; font-family:"Segoe UI",Arial,sans-serif; background:var(--bg); color:var(--text); }
+  header { display:flex; align-items:center; justify-content:space-between; padding:14px 20px; border-bottom:1px solid var(--line); }
+  header a { color:var(--text); text-decoration:none; font-weight:700; }
+  main { max-width:1000px; margin:0 auto; padding:20px 16px 60px; }
+  h1 { font-size:1.5rem; margin:0 0 6px; }
+  p { color:var(--muted); line-height:1.5; margin:0 0 16px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(240px,1fr)); gap:16px; }
+  .item { background:var(--card); border:1px solid var(--line); border-radius:12px; overflow:hidden; color:var(--text); text-decoration:none; }
+  .item img, .cover-audio { width:100%; aspect-ratio:16/9; object-fit:cover; display:block; background:#000; }
+  .cover-audio { display:flex; align-items:center; justify-content:center; background:linear-gradient(135deg,#1c3454,#3a2a5c); color:var(--sky); font-size:1.4rem; font-weight:700; }
+  #search { width:100%; font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:10px 12px; }
+  #list { margin-top:16px; }
+  .tag { display:inline-block; font-size:.75rem; color:var(--sky); border:1px solid var(--line); border-radius:6px; padding:1px 6px; margin-right:6px; vertical-align:middle; }
+  .crumb { display:inline-block; color:var(--sky); text-decoration:none; margin-bottom:10px; }
+  h2 { font-size:1.1rem; margin:0 0 10px; }
+  .part { display:flex; gap:12px; align-items:center; color:var(--text); text-decoration:none; padding:8px; border-radius:10px; }
+  .part:hover, .part:focus-visible { background:#24364a; }
+  .part img, .part .cover-audio { width:120px; flex:none; aspect-ratio:16/9; object-fit:cover; border-radius:8px; font-size:.9rem; }
+  .part small { display:block; color:var(--muted); margin-top:4px; }
+  .empty { margin-top:16px; }
+  .episode { margin-top:10px; padding:0; }
+  .episode summary { display:flex; gap:12px; align-items:center; padding:12px 14px; cursor:pointer; list-style:none; }
+  .episode summary::-webkit-details-marker { display:none; }
+  .episode summary::after { content:"+"; margin-left:auto; color:var(--muted); font-size:1.3rem; }
+  .episode[open] summary::after { content:"−"; }
+  .episode summary small { display:block; color:var(--muted); margin-top:2px; }
+  .episode .num { flex:none; width:36px; height:36px; border-radius:50%; display:flex; align-items:center; justify-content:center; background:#24364a; color:var(--gold); font-weight:700; }
+  .episode .part { margin:0 8px 8px; }
+  .nav { display:flex; justify-content:space-between; align-items:center; gap:8px; margin-top:12px; }
+  .nav:empty { display:none; }
+  .group.wrap { flex-wrap:wrap; }
+  .item div { padding:12px; }
+  .item small { color:var(--muted); display:block; margin-top:4px; }
+  .stage { position:relative; background:#000; border-radius:12px; overflow:hidden; }
+  video { width:100%; max-height:62vh; display:block; background:#000; }
+  .audio-view { display:none; flex-direction:column; align-items:center; justify-content:center; min-height:260px; padding:24px; text-align:center;
+    background:linear-gradient(#0e1626,#1c3454); }
+  .stage.listening video, .stage.listening .embed { display:none; }
+  .embed { position:relative; aspect-ratio:16/9; max-height:62vh; width:100%; background:#000; }
+  .embed iframe { position:absolute; inset:0; width:100%; height:100%; border:0; }
+  .controls { display:flex; gap:10px; align-items:center; margin-top:10px; }
+  .controls[hidden] { display:none; }
+  .controls input { flex:1; accent-color:var(--gold); }
+  .controls span { color:var(--muted); font-variant-numeric:tabular-nums; white-space:nowrap; }
+  .stage.listening .audio-view { display:flex; }
+  .stage.audio-only .audio-view { min-height:120px; }
+  .audio-view strong { font-size:1.2rem; }
+  .subs { display:none; min-height:84px; padding:10px 16px; text-align:center; background:#0b0f14; align-items:center; justify-content:center; }
+  .subs.on { display:flex; }
+  .subs span.box { display:inline-block; max-width:100%; }
+  .subs .en { display:block; font-size:clamp(16px,2.6vw,26px); font-weight:600; color:#fff; }
+  .subs .vi { display:block; font-size:clamp(14px,2.1vw,21px); color:var(--sky); margin-top:2px; }
+  .word { color:var(--gold); text-decoration:underline dotted; cursor:pointer; pointer-events:auto; background:none; border:0; font:inherit; padding:0; }
+  .bar { display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin-top:12px; }
+  .group { display:inline-flex; border:1px solid var(--line); border-radius:10px; overflow:hidden; }
+  button, .btn { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px 12px; cursor:pointer; text-decoration:none; }
+  .group button { border:0; border-radius:0; }
+  button[aria-pressed="true"] { background:var(--gold); color:#111; font-weight:600; }
+  button:disabled { opacity:.4; cursor:default; }
+  .label { color:var(--muted); font-size:.9rem; }
+  .panel { background:var(--card); border:1px solid var(--line); border-radius:12px; padding:14px; margin-top:14px; }
+  .panel[hidden] { display:none; }
+  .line { display:block; width:100%; text-align:left; border:0; background:none; padding:8px 10px; border-radius:8px; }
+  .line.active { background:#24364a; }
+  .line time { color:var(--muted); font-size:.8rem; margin-right:8px; }
+  .line .vi { display:block; color:var(--sky); margin-top:2px; }
+  #script { max-height:50vh; overflow:auto; }
+  .vocab-term { color:var(--gold); font-weight:700; font-size:1.2rem; }
+  .ipa { color:var(--sky); margin-left:8px; }
+  .status { color:var(--gold); min-height:1.4em; margin-top:8px; }
+  audio { width:100%; margin-top:12px; }
+  audio[hidden] { display:none; }
+  .source { margin-top:20px; font-size:.85rem; color:var(--muted); }
+  .source a { color:var(--sky); }
+  header a.side { font-weight:400; color:var(--sky); font-size:.95rem; }
+  .primary { background:var(--gold); color:#111; font-weight:600; border-color:var(--gold); }
+  .pick { display:inline-block; position:relative; overflow:hidden; }
+  .pick input { position:absolute; inset:0; opacity:0; cursor:pointer; }
+  .row { display:flex; gap:10px; align-items:center; justify-content:space-between; flex-wrap:wrap; padding:10px 0; border-top:1px solid var(--line); }
+  .row:first-child { border-top:0; }
+  .row small { display:block; color:var(--muted); }
+  select { font:inherit; color:var(--text); background:var(--card); border:1px solid var(--line); border-radius:10px; padding:8px; }
+  .checks { max-height:240px; overflow:auto; display:grid; gap:6px; margin-top:10px; }
+  .checks label { display:flex; gap:8px; align-items:center; }
+  .path { word-break:break-all; color:var(--sky); }
+  .episode-tools { display:flex; gap:8px; flex-wrap:wrap; padding:0 14px 10px; }
+  .panel > .episode-tools:first-child { padding:0 0 10px; }
+  progress { width:100%; accent-color:var(--gold); }
+  #importState:empty, #exState:empty { display:none; }
+</style>
+</head>
+<body>
+<header><a href="/">AutoFilm · Học tiếng Anh</a><a class="side" id="deviceLink" href="/device" hidden>Phim trên máy</a></header>
+<main id="app"></main>
+<!--OFFLINE-->
+<script>
+const app = document.getElementById("app");
+const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const clock = (t) => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, "0")}`;
+const mediaUrl = (id, name, dl) => Device.url(id, name) || `/media/${encodeURIComponent(id)}/${name}${dl ? "?download=1" : ""}`;
+const isEmbedded = (l) => Boolean(l.youtube_id) && !l.local_video;
+const posterUrl = (l) => (isEmbedded(l) ? `https://i.ytimg.com/vi/${encodeURIComponent(l.youtube_id)}/hqdefault.jpg` : mediaUrl(l.id, "poster.jpg"));
+const bytes = (n) => (n >= 1e9 ? `${(n / 1e9).toFixed(1)} GB` : `${Math.max(n / 1e6, 0.1).toFixed(1)} MB`);
+const isLaptop = ["127.0.0.1", "localhost"].includes(location.hostname);
+// The laptop reads films straight from disk; importing packs is for the phone.
+const useDevice = !isLaptop;
+document.getElementById("deviceLink").hidden = !useDevice;
+
+function loadYouTube() {
+  if (window.YT?.Player) return Promise.resolve(window.YT);
+  return new Promise((resolve, reject) => {
+    window.onYouTubeIframeAPIReady = () => resolve(window.YT);
+    const s = document.createElement("script");
+    s.src = "https://www.youtube.com/iframe_api";
+    s.onerror = () => reject(new Error("Không tải được trình phát YouTube."));
+    document.head.appendChild(s);
+  });
+}
+
+// Exposes a YouTube clip through the same small interface as an HTMLMediaElement.
+class YouTubeClip extends EventTarget {
+  constructor(host, lesson, onError) {
+    super();
+    this.offset = lesson.source_start || 0;
+    this.duration = lesson.duration;
+    this.position = 0;
+    this.playing = false;
+    this.rate = 1;
+    this.ready = false;
+    this.pendingSeek = null;
+    loadYouTube().then((YT) => {
+      this.player = new YT.Player(host, {
+        videoId: lesson.youtube_id,
+        host: "https://www.youtube-nocookie.com",
+        playerVars: { start: Math.floor(this.offset), controls: 0, disablekb: 1, rel: 0, playsinline: 1, cc_load_policy: 0, iv_load_policy: 3, fs: 0, origin: location.origin },
+        events: {
+          onReady: () => {
+            this.ready = true;
+            this.player.setPlaybackRate(this.rate);
+            if (this.playing) this._start();
+          },
+          onStateChange: (e) => this._state(e.data),
+          onError: () => onError("Video YouTube này không phát được. Có thể video đã bị gỡ hoặc chặn nhúng."),
+        },
+      });
+    }).catch((e) => onError(e.message));
+  }
+  _start() {
+    this.pendingSeek = { t: this.position, at: performance.now() };
+    this.player.seekTo(this.offset + this.position, true);
+    this.player.playVideo();
+    this.started = true;
+  }
+  _state(code) {
+    const recent = performance.now() - (this.commandAt || 0) < 800;
+    if (code === 1) {
+      this.player.unloadModule?.("captions");
+      this.player.setPlaybackRate(this.rate);
+      if (!this.started) {
+        this.started = true;
+        this.pendingSeek = { t: this.position, at: performance.now() };
+        this.player.seekTo(this.offset + this.position, true);
+      }
+      if (!this.playing) {
+        if (recent) { this.player.pauseVideo(); return; }
+        this.playing = true;
+        this.dispatchEvent(new Event("play"));
+      }
+    } else if (code === 2 && this.playing && !this.pendingSeek && !recent) {
+      this.position = this.currentTime;
+      this.playing = false;
+    } else if (code === 0) {
+      this._end();
+    }
+  }
+  _end() {
+    this.playing = false;
+    this.position = this.duration;
+    this.player?.pauseVideo();
+    this.dispatchEvent(new Event("ended"));
+  }
+  get paused() { return !this.playing; }
+  get currentTime() {
+    if (!this.ready || !this.started) return this.position;
+    const t = this.player.getCurrentTime() - this.offset;
+    if (this.pendingSeek) {
+      if (Math.abs(t - this.pendingSeek.t) > 0.4 && performance.now() - this.pendingSeek.at < 1500) return this.pendingSeek.t;
+      this.pendingSeek = null;
+    }
+    if (this.playing && t >= this.duration) { this._end(); return this.duration; }
+    if (!this.playing) return this.position;
+    this.position = Math.max(t, 0);
+    return this.position;
+  }
+  set currentTime(t) {
+    this.position = Math.min(Math.max(t, 0), this.duration);
+    if (this.ready && this.started) {
+      this.pendingSeek = { t: this.position, at: performance.now() };
+      this.player.seekTo(this.offset + this.position, true);
+    }
+    this.dispatchEvent(new Event("seeking"));
+  }
+  play() {
+    this.commandAt = performance.now();
+    if (this.position >= this.duration - 0.05) this.currentTime = 0;
+    if (!this.playing) {
+      this.playing = true;
+      this.dispatchEvent(new Event("play"));
+    }
+    if (this.ready) {
+      if (!this.started) this._start();
+      else {
+        if (this.pendingSeek) this.pendingSeek.at = performance.now();
+        this.player.playVideo();
+      }
+    }
+    return Promise.resolve();
+  }
+  pause() {
+    if (this.playing) this.position = this.currentTime;
+    this.commandAt = performance.now();
+    this.playing = false;
+    if (this.ready) this.player.pauseVideo();
+  }
+  set playbackRate(r) {
+    this.rate = r;
+    if (this.ready) this.player.setPlaybackRate(r);
+  }
+  get playbackRate() { return this.rate; }
+}
+
+async function server(path) {
+  let res;
+  try { res = await fetch(path); }
+  catch { throw new Error("Không có kết nối mạng."); }
+  if (!res.ok) throw new Error(res.status === 404 ? "Không tìm thấy bài học." : "Không tải được dữ liệu.");
+  return res.json();
+}
+
+async function api(path) {
+  const m = path.match(/^\/api\/(lessons|films)\/([^/?]+)$/);
+  if (m && useDevice) {
+    const id = decodeURIComponent(m[2]);
+    if (m[1] === "lessons") {
+      const l = await Device.get(id);
+      if (l) return l;
+    } else {
+      const items = await Device.film(id);
+      if (items.length) return items.map(Device.summary);
+    }
+  }
+  return server(path);
+}
+
+const LEVELS = ["A1", "A2", "B1", "B2", "C1"];
+const KINDS = { film: "Film", video: "Video", audio: "MP3" };
+const fold = (s) => String(s ?? "").normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/đ/gi, "d").toLowerCase();
+const byOrder = (a, b) => (a.episode - b.episode) || (a.part - b.part);
+const cover = (l) => (l.media === "audio"
+  ? `<span class="cover-audio" aria-hidden="true">♪ MP3</span>`
+  : l.device && !Device.url(l.id, "poster.jpg")
+    ? `<img data-poster="${esc(l.id)}" alt="">`
+    : `<img src="${posterUrl(l)}" alt="" loading="lazy">`);
+
+const posterWatch = new IntersectionObserver((entries) => {
+  for (const entry of entries) {
+    if (!entry.isIntersecting) continue;
+    const img = entry.target;
+    posterWatch.unobserve(img);
+    Device.load(img.dataset.poster, ["poster.jpg"]).then(() => {
+      const src = Device.url(img.dataset.poster, "poster.jpg");
+      if (src) img.src = src;
+    }).catch(() => {});
+  }
+}, { rootMargin: "300px" });
+const watchPosters = (root) => root.querySelectorAll("img[data-poster]").forEach((img) => posterWatch.observe(img));
+const levelRange = (items) => {
+  const found = LEVELS.filter((lv) => items.some((l) => l.level === lv));
+  return found.length > 1 ? `${found[0]}–${found[found.length - 1]}` : found[0] || "";
+};
+const withLevel = (path, level) => (level ? `${path}?level=${encodeURIComponent(level)}` : path);
+
+function levelFilter(selected) {
+  return `<div class="group wrap" role="group" aria-label="Level">
+    ${["", ...LEVELS].map((lv) => `<button data-level="${lv}" aria-pressed="${lv === selected}">${lv || "Mọi level"}</button>`).join("")}
+  </div>`;
+}
+
+function bindFilter(attr, onPick) {
+  const buttons = document.querySelectorAll(`[data-${attr}]`);
+  buttons.forEach((b) => b.onclick = () => {
+    buttons.forEach((x) => x.setAttribute("aria-pressed", x === b ? "true" : "false"));
+    onPick(b.dataset[attr]);
+  });
+}
+
+function remember(params) {
+  const query = new URLSearchParams(Object.entries(params).filter(([, v]) => v)).toString();
+  history.replaceState(null, "", location.pathname + (query ? `?${query}` : "") + location.hash);
+}
+
+async function showLibrary() {
+  const q = new URLSearchParams(location.search);
+  const filter = { q: q.get("q") || "", kind: q.get("kind") || "", level: q.get("level") || "" };
+  app.innerHTML = `<h1>Bài học tiếng Anh</h1>
+    <p>Chọn một film, video hoặc bài nghe. Khi cần, bạn có thể bật chữ, xem lời thoại hoặc chỉ nghe.</p>
+    <input id="search" type="search" placeholder="Tìm theo tên…" aria-label="Tìm theo tên" value="${esc(filter.q)}">
+    <div class="bar">
+      <div class="group wrap" role="group" aria-label="Loại nội dung">
+        ${[["", "Tất cả"], ...Object.entries(KINDS)].map(([k, label]) => `<button data-kind="${k}" aria-pressed="${k === filter.kind}">${label}</button>`).join("")}
+      </div>
+      ${levelFilter(filter.level)}
+    </div>
+    <div id="list">Đang tải…</div>`;
+  const list = document.getElementById("list");
+  let lessons = null;
+
+  function draw() {
+    remember(filter);
+    if (!lessons) return;
+    const films = new Map();
+    for (const l of lessons) {
+      if (!films.has(l.film_id)) films.set(l.film_id, []);
+      films.get(l.film_id).push(l);
+    }
+    const term = fold(filter.q.trim());
+    const cards = [];
+    for (const [id, items] of films) {
+      items.sort(byOrder);
+      const head = items[0];
+      if (filter.kind && head.film_kind !== filter.kind) continue;
+      if (term && !items.some((l) => fold(`${l.film_title} ${l.episode_title} ${l.title}`).includes(term))) continue;
+      const shown = filter.level ? items.filter((l) => l.level === filter.level) : items;
+      if (!shown.length) continue;
+      const episodes = new Set(shown.map((l) => l.episode_id)).size;
+      const art = shown.find((l) => l.media !== "audio") || shown[0];
+      const count = `${episodes > 1 ? `${episodes} tập · ` : ""}${shown.length} phần`;
+      cards.push(`<a class="item" href="${withLevel(`/film/${encodeURIComponent(id)}`, filter.level)}">
+        ${cover(art)}
+        <div><span class="tag">${KINDS[head.film_kind] || "Video"}</span>${head.device ? `<span class="tag">Offline</span>` : ""}${esc(head.film_title)}
+          <small>${esc(levelRange(shown))} · ${count}</small></div>
+      </a>`);
+    }
+    list.className = cards.length ? "grid" : "";
+    if (cards.length) { list.innerHTML = cards.join(""); watchPosters(list); }
+    else if (lessons.length) list.textContent = "Không có nội dung phù hợp với bộ lọc.";
+    else list.innerHTML = useDevice ? `Chưa có bài học nào. <a class="crumb" href="/device">Thêm phim vào máy</a>` : "Chưa có bài học nào.";
+  }
+
+  document.getElementById("search").oninput = (e) => { filter.q = e.target.value; draw(); };
+  bindFilter("kind", (v) => { filter.kind = v; draw(); });
+  bindFilter("level", (v) => { filter.level = v; draw(); });
+
+  // Show lessons stored on this device right away, even without internet.
+  const merge = (base, more) => {
+    const seen = new Set(base.map((l) => l.film_id));
+    return [...base, ...more.filter((l) => !seen.has(l.film_id))];
+  };
+  let found = useDevice ? (await Device.all()).map(Device.summary) : [];
+  if (found.length) { lessons = found; draw(); }
+  for (const source of ["local", "remote"]) {
+    try { found = merge(found, await server(`/api/lessons?source=${source}`)); }
+    catch { break; }
+    if (found.length) { lessons = found; draw(); }
+  }
+  lessons = found;
+  draw();
+}
+
+async function showDevice() {
+  document.title = "Phim trên máy · AutoFilm";
+  const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone;
+  const ios = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  app.innerHTML = `<a class="crumb" href="/">← Danh mục</a>
+    <h1>Phim trên máy</h1>
+    <p>Phim nhập vào đây được lưu trên thiết bị này và xem được khi không có mạng.</p>
+    ${ios && !standalone ? `<div class="panel">Hãy thêm AutoFilm vào màn hình chính trước: bấm nút Chia sẻ trong Safari, chọn <b>Thêm vào MH chính</b>, rồi mở AutoFilm từ biểu tượng đó để nhập phim.</div>` : ""}
+    <div class="panel">
+      <label class="btn primary pick">Thêm phim<input id="pack" type="file" accept=".zip,application/zip" multiple></label>
+      <div id="importState" class="status" aria-live="polite"></div>
+      <progress id="importBar" max="1" value="0" hidden></progress>
+    </div>
+    <div class="panel" id="stored">Đang tải…</div>`;
+  const input = document.getElementById("pack"), state = document.getElementById("importState");
+  const bar = document.getElementById("importBar"), box = document.getElementById("stored");
+
+  async function draw() {
+    const films = new Map();
+    for (const l of await Device.all()) {
+      if (!films.has(l.film_id)) films.set(l.film_id, []);
+      films.get(l.film_id).push(l);
+    }
+    if (!films.size) { box.textContent = "Chưa có phim nào trên máy."; return; }
+    let total = 0;
+    const rows = [...films].map(([id, items]) => {
+      const size = items.reduce((s, l) => s + (l.size || 0), 0);
+      total += size;
+      const eps = new Set(items.map((l) => l.episode_id)).size;
+      return `<div class="row"><span><a class="crumb" style="margin:0" href="/film/${encodeURIComponent(id)}">${esc(items[0].film_title)}</a>
+        <small>${eps} tập · ${items.length} phần · ${bytes(size)}</small></span>
+        <button data-remove="${esc(id)}" data-title="${esc(items[0].film_title)}">Xóa</button></div>`;
+    });
+    box.innerHTML = rows.join("") + `<div class="row label">Tổng cộng ${bytes(total)}</div>`;
+    box.querySelectorAll("[data-remove]").forEach((b) => b.onclick = async () => {
+      if (!confirm(`Xóa "${b.dataset.title}" khỏi máy này?`)) return;
+      await Device.removeFilm(b.dataset.remove);
+      draw();
+    });
+  }
+
+  input.onchange = async () => {
+    const packs = [...input.files];
+    if (!packs.length) return;
+    input.disabled = true;
+    bar.hidden = false;
+    const done = [];
+    try {
+      for (const pack of packs) {
+        state.textContent = `Đang nhập ${pack.name}…`;
+        const r = await Device.importPack(pack, (n, t) => { bar.max = t; bar.value = n; state.textContent = `Đang nhập ${n}/${t} phần…`; });
+        done.push(`${r.film.title} (${r.episodes} tập)`);
+      }
+      state.textContent = `Đã thêm ${done.join(", ")}.`;
+    } catch (e) {
+      state.textContent = e.name === "QuotaExceededError" ? "Máy không đủ dung lượng để lưu phim này." : e.message;
+    }
+    bar.hidden = true;
+    input.value = "";
+    input.disabled = false;
+    draw();
+  };
+  draw();
+}
+
+async function showListen(episodeId) {
+  app.textContent = "Đang tải…";
+  const parts = (await Device.all()).filter((l) => l.episode_id === episodeId).sort(byOrder);
+  if (!parts.length) { app.textContent = "Không tìm thấy tập này trên máy."; return; }
+  const head = parts[0];
+  document.title = `${head.episode_title} · AutoFilm`;
+  app.innerHTML = `<a class="crumb" href="/film/${encodeURIComponent(head.film_id)}#${encodeURIComponent(episodeId)}">← ${esc(head.film_title)}</a>
+    <h1>Tập ${head.episode}: ${esc(head.episode_title)}</h1>
+    <p>Nghe liền cả tập. Bạn có thể tắt màn hình.</p>
+    <div class="bar">
+      <div class="group" role="group" aria-label="Kiểu nghe">
+        <button data-track="listen.mp3" aria-pressed="true">Nghe liền mạch</button>
+        <button data-track="shadow.mp3" aria-pressed="false">Nghe và nói theo</button>
+      </div>
+    </div>
+    <audio id="whole" controls preload="auto"></audio>
+    <div class="panel" id="trackParts"></div>`;
+  const audio = document.getElementById("whole"), list = document.getElementById("trackParts");
+  let marks = [], current = "";
+
+  async function build(name) {
+    const playing = !audio.paused;
+    const blobs = await Promise.all(parts.map((l) => Device.file(l.id, name)));
+    let at = 0;
+    marks = parts.map((l) => { const m = { l, at }; at += l.audio_durations?.[name] || l.duration; return m; });
+    if (current) URL.revokeObjectURL(current);
+    current = URL.createObjectURL(new Blob(blobs, { type: "audio/mpeg" }));
+    audio.src = current;
+    list.innerHTML = marks.map((m, i) => `<button class="line" data-i="${i}"><time>${clock(m.at)}</time>${esc(m.l.title)}</button>`).join("");
+    if (playing) audio.play().catch(() => {});
+  }
+  bindFilter("track", build);
+  list.onclick = (e) => {
+    const b = e.target.closest("[data-i]");
+    if (!b) return;
+    audio.currentTime = marks[Number(b.dataset.i)].at;
+    audio.play().catch(() => {});
+  };
+  audio.ontimeupdate = () => {
+    let i = 0;
+    marks.forEach((m, k) => { if (m.at <= audio.currentTime) i = k; });
+    list.querySelectorAll(".line").forEach((el, k) => el.classList.toggle("active", k === i));
+  };
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({ title: head.episode_title, artist: head.film_title || "AutoFilm" });
+    navigator.mediaSession.setActionHandler("play", () => audio.play().catch(() => {}));
+    navigator.mediaSession.setActionHandler("pause", () => audio.pause());
+  }
+  await build("listen.mp3");
+}
+
+async function exportPanel(filmId, items) {
+  if (!isLaptop) return;
+  try { await server("/api/export"); } catch { return; }
+  const episodes = [...new Map(items.map((l) => [l.episode, l.episode_title])).entries()];
+  const panel = document.createElement("details");
+  panel.className = "panel";
+  panel.innerHTML = `<summary style="cursor:pointer;font-weight:600">Xuất cho iPhone</summary>
+    <div class="bar">
+      <select id="exMode" aria-label="Nội dung xuất"><option value="video">Video và audio</option><option value="audio">Chỉ audio</option></select>
+      <select id="exQuality" aria-label="Chất lượng video"><option value="720">720p</option><option value="480">480p (nhẹ hơn)</option><option value="original">Giữ nguyên</option></select>
+      <button id="exAll">Chọn tất cả</button><button id="exNone">Bỏ chọn</button>
+    </div>
+    <div class="checks">${episodes.map(([n, t]) => `<label><input type="checkbox" value="${n}" checked> Tập ${n}: ${esc(t)}</label>`).join("")}</div>
+    <div class="bar"><button class="primary" id="exGo">Tạo file .zip</button></div>
+    <div id="exState" class="status" aria-live="polite"></div>`;
+  document.getElementById("episodes").before(panel);
+  const $ = (s) => document.getElementById(s);
+  const boxes = [...panel.querySelectorAll(".checks input")];
+  $("exAll").onclick = () => boxes.forEach((b) => b.checked = true);
+  $("exNone").onclick = () => boxes.forEach((b) => b.checked = false);
+  $("exMode").onchange = () => { $("exQuality").disabled = $("exMode").value === "audio"; };
+
+  async function poll() {
+    const job = await server(`/api/export/${encodeURIComponent(filmId)}`);
+    $("exGo").disabled = job.state === "running";
+    if (job.state === "running") {
+      panel.open = true;
+      $("exState").textContent = job.total ? `Đang xuất ${job.done}/${job.total} phần…` : "Đang chuẩn bị…";
+      setTimeout(() => poll().catch(() => { $("exGo").disabled = false; $("exState").textContent = "Mất kết nối với AutoFilm."; }), 800);
+    } else if (job.state === "done") {
+      $("exState").innerHTML = `Đã tạo (${bytes(job.size)}): <span class="path">${esc(job.path)}</span>`;
+    } else if (job.state === "error") {
+      $("exState").textContent = job.error;
+    }
+  }
+  $("exGo").onclick = async () => {
+    const chosen = boxes.filter((b) => b.checked).map((b) => Number(b.value));
+    if (!chosen.length) { $("exState").textContent = "Hãy chọn ít nhất một tập."; return; }
+    $("exGo").disabled = true;
+    const res = await fetch("/api/export", {
+      method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ film_id: filmId, episodes: chosen.length === boxes.length ? null : chosen, audio_only: $("exMode").value === "audio", quality: $("exQuality").value }),
+    }).catch(() => null);
+    if (!res?.ok) { $("exGo").disabled = false; $("exState").textContent = "Không xuất được phim này."; return; }
+    poll().catch(() => { $("exGo").disabled = false; });
+  };
+  poll().catch(() => {});
+}
+
+async function showFilm(id) {
+  app.textContent = "Đang tải…";
+  let items;
+  try { items = await api(`/api/films/${encodeURIComponent(id)}`); }
+  catch (e) { app.textContent = e.message; return; }
+  items.sort(byOrder);
+  const head = items[0];
+  let level = new URLSearchParams(location.search).get("level") || "";
+  document.title = `${head.film_title} · AutoFilm`;
+  app.innerHTML = `<a class="crumb" id="back" href="/">← Danh mục</a>
+    <h1>${esc(head.film_title)}</h1>
+    <p id="filmInfo"></p>
+    <div class="bar">${levelFilter(level)}</div>
+    <div id="episodes"></div>`;
+  const box = document.getElementById("episodes");
+  const multi = new Set(items.map((l) => l.episode_id)).size > 1;
+
+  function draw() {
+    remember({ level });
+    document.getElementById("back").href = withLevel("/", level);
+    document.getElementById("filmInfo").textContent = `${KINDS[head.film_kind] || "Video"} · ${levelRange(items)} · ${items.length} phần${head.film_description ? " · " + head.film_description : ""}`;
+    const shown = level ? items.filter((l) => l.level === level) : items;
+    if (!shown.length) { box.innerHTML = `<p class="empty">Không có phần nào ở level ${esc(level)}.</p>`; return; }
+    const episodes = new Map();
+    for (const l of shown) {
+      if (!episodes.has(l.episode_id)) episodes.set(l.episode_id, []);
+      episodes.get(l.episode_id).push(l);
+    }
+    const rows = (parts) => parts.map((l) => `
+        <a class="part" href="${withLevel(`/learn/${encodeURIComponent(l.id)}`, level)}">
+          ${cover(l)}
+          <span><strong>${esc(l.title)}</strong><small>${esc(l.level)} · ${clock(l.duration || 0)}</small></span>
+        </a>`).join("");
+    const tools = (ep) => (ep.device ? `<div class="episode-tools">
+        <a class="btn" href="/listen/${encodeURIComponent(ep.episode_id)}">Nghe cả tập</a>
+        <button data-drop="${esc(ep.episode_id)}">Xóa tập khỏi máy</button></div>` : "");
+    if (!multi) { box.innerHTML = `<section class="panel">${tools(shown[0])}${rows(shown)}</section>`; watchPosters(box); return; }
+    const open = location.hash.slice(1);
+    box.innerHTML = [...episodes.values()].map((parts) => {
+      const ep = parts[0];
+      const total = parts.reduce((sum, l) => sum + (l.duration || 0), 0);
+      return `<details class="panel episode" id="${esc(ep.episode_id)}"${open === ep.episode_id || episodes.size <= 3 ? " open" : ""}>
+        <summary><span class="num">${ep.episode}</span>
+          <span><strong>${esc(ep.episode_title)}</strong>
+          <small>${ep.media === "audio" ? "MP3" : "Video"} · ${esc(levelRange(parts))} · ${parts.length} phần · ${clock(total)}</small></span>
+        </summary>${tools(ep)}${rows(parts)}</details>`;
+    }).join("");
+    watchPosters(box);
+    if (open) document.getElementById(open)?.scrollIntoView({ block: "start" });
+  }
+  box.onclick = async (e) => {
+    const b = e.target.closest("[data-drop]");
+    if (!b || !confirm("Xóa tập này khỏi máy?")) return;
+    await Device.removeLessons((await Device.film(id)).filter((l) => l.episode_id === b.dataset.drop));
+    items = items.filter((l) => l.episode_id !== b.dataset.drop);
+    if (!items.length) { location.href = "/device"; return; }
+    draw();
+  };
+  bindFilter("level", (v) => { level = v; draw(); });
+  draw();
+  if (!head.device) exportPanel(id, items);
+}
+
+function vocabRegex(vocab) {
+  const terms = vocab.map((v) => v.term).filter(Boolean).sort((a, b) => b.length - a.length)
+    .map((t) => t.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"));
+  return terms.length ? new RegExp(`(?<![\\w'])(${terms.join("|")})(?![\\w'])`, "gi") : null;
+}
+
+function renderEnglish(text, lesson) {
+  const re = vocabRegex(lesson.vocab);
+  if (!re) return esc(text);
+  let out = "", last = 0;
+  for (const m of text.matchAll(re)) {
+    const idx = lesson.vocab.findIndex((v) => v.term.toLowerCase() === m[0].toLowerCase());
+    out += esc(text.slice(last, m.index)) + `<button class="word" data-vocab="${idx}">${esc(m[0])}</button>`;
+    last = m.index + m[0].length;
+  }
+  return out + esc(text.slice(last));
+}
+
+async function showLesson(id) {
+  app.textContent = "Đang tải…";
+  let lesson;
+  try {
+    lesson = await api(`/api/lessons/${encodeURIComponent(id)}`);
+    if (lesson.device) await Device.load(id, lesson.files || []);
+  }
+  catch (e) { app.textContent = e.message; return; }
+  document.title = `${lesson.title} · AutoFilm`;
+  const src = lesson.source_url ? `<a href="${esc(lesson.source_url)}" target="_blank" rel="noopener">${esc(lesson.source_title)}</a>` : esc(lesson.source_title);
+
+  const audioOnly = lesson.media === "audio";
+  const embedded = !audioOnly && isEmbedded(lesson);
+  const hasAudio = lesson.has_audio !== false;
+  const rates = embedded ? [1, 0.75, 0.5] : [1, 0.8, 0.6];
+  const level = new URLSearchParams(location.search).get("level") || "";
+
+  app.innerHTML = `
+    <a class="crumb" href="${withLevel(`/film/${encodeURIComponent(lesson.film_id)}`, level)}#${encodeURIComponent(lesson.episode_id)}">← ${esc(lesson.film_title)}${lesson.episode_title && lesson.episode_title !== lesson.film_title ? ` · Tập ${lesson.episode}: ${esc(lesson.episode_title)}` : ""}</a>
+    <h1>${esc(lesson.title)}</h1>
+    <p>${esc(lesson.level)} · ${clock(lesson.duration)}${lesson.description ? " · " + esc(lesson.description) : ""}</p>
+    <div class="stage${audioOnly ? " listening audio-only" : ""}" id="stage">
+      ${audioOnly ? `<video id="video" hidden></video>` : embedded
+        ? `<div class="embed"><div id="yt"></div></div>`
+        : `<video id="video" controls playsinline preload="metadata" poster="${mediaUrl(id, "poster.jpg")}" src="${mediaUrl(id, "video.mp4")}"></video>`}
+      <div class="audio-view"><strong>${audioOnly ? "Bài nghe MP3" : "Đang ở chế độ chỉ nghe"}</strong><span class="label">Bạn có thể tắt màn hình và tiếp tục nghe.</span></div>
+      <div class="subs" id="subs"></div>
+    </div>
+    ${embedded ? `<div class="controls" id="controls">
+      <button id="toggle">Phát</button>
+      <input id="progress" type="range" min="0" max="${lesson.duration}" step="0.1" value="0" aria-label="Tiến độ bài học">
+      <span id="time">0:00 / ${clock(lesson.duration)}</span>
+    </div>` : ""}
+    <audio id="audio" controls preload="none" hidden></audio>
+    <div class="nav" id="nav"></div>
+    <div class="status" id="status" aria-live="polite"></div>
+    <div class="bar">
+      <span class="label">Chữ</span>
+      <div class="group" role="group" aria-label="Phụ đề">
+        <button data-subs="none" aria-pressed="true">Không chữ</button>
+        <button data-subs="en" aria-pressed="false">Tiếng Anh</button>
+        <button data-subs="both" aria-pressed="false">Song ngữ</button>
+      </div>
+      <span class="label">Tốc độ</span>
+      <div class="group" role="group" aria-label="Tốc độ">
+        ${rates.map((r) => `<button data-rate="${r}" aria-pressed="${r === 1}">${r}x</button>`).join("")}
+      </div>
+    </div>
+    <div class="bar">
+      <button id="replay">Nghe lại câu</button>
+      <button id="loop" aria-pressed="false">Lặp câu</button>
+      <button id="shadow" aria-pressed="false">Nói theo</button>
+      ${hasAudio && !audioOnly ? `<button id="listen" aria-pressed="false">Chỉ nghe</button>` : ""}
+      <button id="scriptBtn" aria-pressed="false">Lời thoại</button>
+    </div>
+    <div class="panel" id="vocab" hidden></div>
+    <div class="panel" id="scriptPanel" hidden>
+      <div class="bar" style="margin:0 0 10px">
+        <div class="group" role="group" aria-label="Ngôn ngữ lời thoại">
+          <button data-script="en" aria-pressed="true">Tiếng Anh</button>
+          <button data-script="both" aria-pressed="false">Song ngữ</button>
+        </div>
+      </div>
+      <div id="script"></div>
+    </div>
+    ${lesson.device ? `<div class="bar"><a class="btn" href="/listen/${encodeURIComponent(lesson.episode_id)}">Nghe cả tập</a></div>` : `<div class="bar">
+      ${hasAudio ? `<a class="btn" href="${mediaUrl(id, "listen.mp3", 1)}">Tải audio nghe liền mạch</a>
+      <a class="btn" href="${mediaUrl(id, "shadow.mp3", 1)}">Tải audio nghe và nói theo</a>` : ""}
+      <a class="btn" href="${mediaUrl(id, "script.txt", 1)}">Tải lời thoại</a>
+    </div>`}
+    <div class="source">Nguồn: ${src}${lesson.license ? " · " + esc(lesson.license) : ""}</div>`;
+
+  const $ = (s) => document.getElementById(s);
+  const audio = $("audio"), subs = $("subs"), status = $("status");
+  const video = embedded ? new YouTubeClip($("yt"), lesson, (msg) => { status.textContent = msg; }) : $("video");
+  const lines = lesson.lines;
+  const state = { subs: "none", script: "en", rate: 1, loop: false, shadow: false, listen: false, current: -1, loopLine: -1, stopAt: null, timer: null, pausedFor: -1 };
+
+  const media = () => (state.listen ? audio : video);
+  const shadowAudio = () => state.listen && state.shadow;
+  const press = (el, on) => el.setAttribute("aria-pressed", on ? "true" : "false");
+
+  // Mirrors the layout of shadow.mp3: each sentence followed by a silent gap.
+  const shadowMap = [];
+  let offset = 0;
+  for (const line of lines) {
+    const start = Math.max(line.start - 0.1, 0);
+    const end = Math.min(line.end + 0.15, lesson.duration);
+    const gap = Math.max((end - start) * lesson.shadow_pause_ratio, lesson.shadow_pause_min);
+    shadowMap.push({ from: offset, start, end: line.end });
+    offset += end - start + gap;
+  }
+  function shadowTime(t) {
+    let seg = shadowMap[0];
+    for (const s of shadowMap) if (s.from <= t) seg = s;
+    return Math.min(seg.start + (t - seg.from), seg.end);
+  }
+
+  function lineAt(t) {
+    let found = -1;
+    for (let i = 0; i < lines.length; i++) {
+      if (lines[i].start <= t + 0.05) found = i; else break;
+    }
+    return found;
+  }
+
+  function clearShadowTimer() {
+    clearTimeout(state.timer);
+    state.timer = null;
+    status.textContent = "";
+  }
+
+  function seek(t, play = true) {
+    clearShadowTimer();
+    state.pausedFor = -1;
+    const m = media();
+    m.currentTime = Math.max(t, 0);
+    if (play) m.play().catch(() => {});
+  }
+
+  function playLine(i, once = false) {
+    if (i < 0) return;
+    if (shadowAudio()) { state.shadow = false; press($("shadow"), false); setAudioSource(); }
+    const line = lines[i];
+    state.loopLine = i;
+    state.stopAt = once ? line.end + 0.15 : null;
+    seek(line.start - 0.1);
+  }
+
+  function drawSubs(t) {
+    const i = lineAt(t);
+    const line = lines[i];
+    const visible = state.subs !== "none" && line && (t <= line.end + 0.4 || state.timer);
+    const key = visible ? `${i}-${state.subs}` : "";
+    if (subs.dataset.key === key) return;
+    subs.dataset.key = key;
+    if (!visible) { subs.innerHTML = ""; return; }
+    subs.innerHTML = `<span class="box"><span class="en">${renderEnglish(line.en, lesson)}</span>${
+      state.subs === "both" && line.vi ? `<span class="vi">${esc(line.vi)}</span>` : ""}</span>`;
+  }
+
+  function drawScript() {
+    $("script").innerHTML = lines.map((l, i) => `
+      <button class="line${i === state.current ? " active" : ""}" data-line="${i}">
+        <time>${clock(l.start)}</time>${esc(l.en)}${state.script === "both" && l.vi ? `<span class="vi">${esc(l.vi)}</span>` : ""}
+      </button>`).join("");
+  }
+
+  function markScript(i) {
+    const box = $("script");
+    box.querySelector(".active")?.classList.remove("active");
+    const el = box.querySelector(`[data-line="${i}"]`);
+    if (!el) return;
+    el.classList.add("active");
+    if (!$("scriptPanel").hidden) box.scrollTop = el.offsetTop - box.offsetTop - box.clientHeight / 3;
+  }
+
+  function tick() {
+    const m = media();
+    if (embedded) {
+      const pos = video.currentTime;
+      $("toggle").textContent = video.paused ? "Phát" : "Dừng";
+      if (document.activeElement !== $("progress")) $("progress").value = pos;
+      $("time").textContent = `${clock(pos)} / ${clock(lesson.duration)}`;
+    }
+    const t = shadowAudio() ? shadowTime(m.currentTime) : m.currentTime;
+    const i = lineAt(t);
+    if (i !== state.current) { state.current = i; markScript(i); }
+    drawSubs(t);
+    if (m.paused || shadowAudio()) return;
+
+    if (state.stopAt !== null && t >= state.stopAt) { state.stopAt = null; m.pause(); return; }
+    if (state.loop && state.loopLine >= 0 && t >= lines[state.loopLine].end + 0.1) {
+      m.currentTime = Math.max(lines[state.loopLine].start - 0.1, 0);
+      return;
+    }
+    const done = i > 0 && state.pausedFor < i - 1 && t - lines[i - 1].end < 0.6 ? i - 1 : i;
+    if (state.shadow && done >= 0 && state.pausedFor < done && t >= lines[done].end + 0.05) {
+      state.pausedFor = done;
+      const line = lines[done];
+      const wait = Math.max((line.end - line.start) * lesson.shadow_pause_ratio, lesson.shadow_pause_min);
+      m.pause();
+      status.textContent = "Đến lượt bạn nói";
+      state.timer = setTimeout(() => { clearShadowTimer(); media().play().catch(() => {}); }, wait * 1000);
+      drawSubs(t);
+    }
+  }
+  setInterval(tick, 80);
+
+  if (embedded) {
+    $("toggle").onclick = () => {
+      clearShadowTimer();
+      if (video.paused) video.play(); else video.pause();
+      tick();
+    };
+    $("progress").oninput = (e) => {
+      clearShadowTimer();
+      state.stopAt = null;
+      video.currentTime = Number(e.target.value);
+      state.loopLine = Math.max(lineAt(video.currentTime), 0);
+    };
+    $("progress").onchange = (e) => e.target.blur();
+  }
+
+  function setAudioSource(at = 0) {
+    const name = state.shadow ? "shadow.mp3" : "listen.mp3";
+    audio.src = mediaUrl(id, name);
+    audio.playbackRate = state.rate;
+    audio.defaultPlaybackRate = state.rate;
+    audio.addEventListener("loadedmetadata", () => { audio.currentTime = at; audio.playbackRate = state.rate; }, { once: true });
+    audio.load();
+  }
+
+  document.querySelectorAll("[data-subs]").forEach((b) => b.onclick = () => {
+    state.subs = b.dataset.subs;
+    subs.classList.toggle("on", state.subs !== "none");
+    document.querySelectorAll("[data-subs]").forEach((x) => press(x, x === b));
+    tick();
+  });
+  document.querySelectorAll("[data-rate]").forEach((b) => b.onclick = () => {
+    state.rate = Number(b.dataset.rate);
+    document.querySelectorAll("[data-rate]").forEach((x) => press(x, x === b));
+    video.playbackRate = audio.playbackRate = state.rate;
+    video.defaultPlaybackRate = audio.defaultPlaybackRate = state.rate;
+  });
+  document.querySelectorAll("[data-script]").forEach((b) => b.onclick = () => {
+    state.script = b.dataset.script;
+    document.querySelectorAll("[data-script]").forEach((x) => press(x, x === b));
+    drawScript();
+  });
+
+  $("replay").onclick = () => {
+    const i = lineAt(media().currentTime);
+    playLine(Math.max(i, 0));
+  };
+  $("loop").onclick = () => {
+    state.loop = !state.loop;
+    state.loopLine = Math.max(lineAt(media().currentTime), 0);
+    press($("loop"), state.loop);
+    if (state.loop) { state.shadow = false; press($("shadow"), false); clearShadowTimer(); }
+  };
+  $("shadow").onclick = () => {
+    state.shadow = !state.shadow;
+    press($("shadow"), state.shadow);
+    clearShadowTimer();
+    state.pausedFor = -1;
+    if (state.shadow) { state.loop = false; press($("loop"), false); }
+    if (state.listen) {
+      const playing = !audio.paused;
+      setAudioSource();
+      if (playing) audio.play().catch(() => {});
+    }
+    $("replay").disabled = $("loop").disabled = shadowAudio();
+  };
+  if (audioOnly) {
+    state.listen = true;
+    audio.hidden = false;
+    audio.preload = "metadata";
+    setAudioSource();
+  } else if (hasAudio) $("listen").onclick = () => {
+    const from = media();
+    const playing = !from.paused;
+    const at = shadowAudio() ? shadowTime(from.currentTime) : from.currentTime;
+    clearShadowTimer();
+    from.pause();
+    state.listen = !state.listen;
+    state.stopAt = null;
+    press($("listen"), state.listen);
+    $("stage").classList.toggle("listening", state.listen);
+    audio.hidden = !state.listen;
+    if (embedded) $("controls").hidden = state.listen;
+    if (state.listen) setAudioSource(state.shadow ? 0 : at);
+    else video.currentTime = at;
+    $("replay").disabled = $("loop").disabled = shadowAudio();
+    if (playing) media().play().catch(() => {});
+    tick();
+  };
+  $("scriptBtn").onclick = () => {
+    const panel = $("scriptPanel");
+    panel.hidden = !panel.hidden;
+    press($("scriptBtn"), !panel.hidden);
+    if (!panel.hidden) { drawScript(); markScript(state.current); }
+  };
+  $("script").onclick = (e) => {
+    const el = e.target.closest("[data-line]");
+    if (el) { playLine(Number(el.dataset.line)); $("replay").disabled = $("loop").disabled = false; }
+  };
+
+  subs.onclick = (e) => {
+    const w = e.target.closest("[data-vocab]");
+    if (!w) return;
+    const v = lesson.vocab[Number(w.dataset.vocab)];
+    const lineIdx = lines.findIndex((l) => l.id === v.line_id);
+    media().pause();
+    clearShadowTimer();
+    const box = $("vocab");
+    box.hidden = false;
+    box.innerHTML = `<span class="vocab-term">${esc(v.term)}</span><span class="ipa">${esc(v.ipa || "")}</span>
+      <div>${esc(v.meaning_vi)}</div>
+      <div class="bar">${lineIdx >= 0 ? `<button id="hearWord">Nghe lại trong video</button>` : ""}<button id="closeVocab">Đóng</button></div>`;
+    if (lineIdx >= 0) $("hearWord").onclick = () => playLine(lineIdx, true);
+    $("closeVocab").onclick = () => { box.hidden = true; };
+  };
+
+  for (const m of [video, audio]) {
+    m.addEventListener("seeking", () => { if (!state.timer) state.pausedFor = -1; });
+    m.addEventListener("ended", () => {
+      state.pausedFor = -1;
+      if (state.loop && state.loopLine >= 0 && m === media()) setTimeout(() => playLine(state.loopLine));
+    });
+    m.addEventListener("play", () => { if (state.timer) clearShadowTimer(); });
+  }
+
+  api(`/api/films/${encodeURIComponent(lesson.film_id)}`).then((items) => {
+    const seq = items.sort(byOrder).filter((l) => !level || l.level === level || l.id === id);
+    const i = seq.findIndex((l) => l.id === id);
+    const link = (l, label) => (l ? `<a class="btn" href="${withLevel(`/learn/${encodeURIComponent(l.id)}`, level)}">${label}</a>` : "<span></span>");
+    if (i >= 0 && seq.length > 1) {
+      $("nav").innerHTML = link(seq[i - 1], "← Phần trước") + `<span class="label">${i + 1}/${seq.length}</span>` + link(seq[i + 1], "Phần sau →");
+    }
+  }).catch(() => {});
+
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.metadata = new MediaMetadata({
+      title: lesson.title, artist: lesson.film_title || "AutoFilm",
+      artwork: audioOnly ? [] : [{ src: posterUrl(lesson), type: "image/jpeg" }],
+    });
+    navigator.mediaSession.setActionHandler("play", () => media().play());
+    navigator.mediaSession.setActionHandler("pause", () => { clearShadowTimer(); media().pause(); });
+  }
+}
+
+if ("serviceWorker" in navigator && window.isSecureContext) {
+  if (useDevice) navigator.serviceWorker.register("/sw.js").catch(() => {});
+  else navigator.serviceWorker.getRegistrations().then((rs) => rs.forEach((r) => r.unregister())).catch(() => {});
+}
+
+const match = location.pathname.match(/^\/(learn|film|listen)\/([^/]+)$/);
+const pages = { learn: showLesson, film: showFilm, listen: showListen };
+if (!useDevice && (location.pathname === "/device" || match?.[1] === "listen")) {
+  history.replaceState(null, "", "/");
+  showLibrary();
+}
+else if (location.pathname === "/device") showDevice();
+else if (!match) showLibrary();
+else pages[match[1]](decodeURIComponent(match[2]));
+</script>
+</body>
+</html>

@@ -6,11 +6,11 @@ from collections.abc import Callable
 from autofilm.core.models import EnglishClipPlan, LessonLine, Transcript, TranscriptSegment, VocabItem, WordTiming
 from autofilm.pipelines.english_shadowing.prompts import SYSTEM, curation_prompt
 from autofilm.providers.base import ProviderError
-from autofilm.providers.language import lookup_ipa, translate_en_vi
+from autofilm.providers.language import lookup_ipa, prefetch_ipa, translate_en_vi, translate_many
 from autofilm.providers.llm import LLMClient
 
 SENTENCE_END = re.compile(r"[.!?][\"')\]]*$")
-LEVELS = {"A2", "B1", "B2", "C1"}
+LEVELS = {"A1", "A2", "B1", "B2", "C1"}
 KINDS = {"word", "phrasal_verb", "idiom", "collocation"}
 DEFAULT_TAGS = ["#hoctienganh", "#shadowing", "#englishlistening", "#luyennghe"]
 
@@ -68,7 +68,8 @@ def split_sentences(transcript: Transcript, max_words: int = 18, max_seconds: fl
             short = len(prev) < 4 or len(group) < 4
             fits = len(prev) + len(group) <= 12 and group[-1].end - prev[0].start <= max_seconds
             close = group[0].start - prev[-1].end <= 1.5
-            if short and fits and close:
+            unfinished = not SENTENCE_END.search(prev[-1].word) and group[0].start - prev[-1].end <= 2.5
+            if fits and ((short and close) or unfinished):
                 prev.extend(group)
                 continue
         merged.append(list(group))
@@ -164,6 +165,44 @@ def find_candidates(
     return [sentences[i : j + 1] for i, j in chosen]
 
 
+def split_parts(
+    sentences: list[TranscriptSegment],
+    *,
+    min_seconds: float,
+    max_seconds: float,
+) -> list[list[TranscriptSegment]]:
+    """Cut a whole transcript into consecutive, non-overlapping study parts."""
+    parts: list[list[TranscriptSegment]] = []
+    current: list[TranscriptSegment] = []
+    for sentence in sentences:
+        if current:
+            length = sentence.end - current[0].start
+            gap = sentence.start - current[-1].end
+            filled = current[-1].end - current[0].start
+            if length > max_seconds or gap > 8.0 or (gap > 3.0 and filled >= min_seconds):
+                parts.append(current)
+                current = []
+        current.append(sentence)
+    if current:
+        parts.append(current)
+
+    def size(part: list[TranscriptSegment]) -> int:
+        return sum(len(_tokens(s.text)) for s in part)
+
+    merged: list[list[TranscriptSegment]] = []
+    for part in parts:
+        if merged:
+            prev = merged[-1]
+            small = min(size(prev), size(part)) < 12 or part[-1].end - part[0].start < min_seconds / 2
+            if small and part[-1].end - prev[0].start <= max_seconds * 1.4:
+                prev.extend(part)
+                continue
+        merged.append(list(part))
+    # Drop isolated one- or two-word noises.
+    kept = [p for p in merged if size(p) >= 4]
+    return kept or merged[:1]
+
+
 def _bounds(window: list[TranscriptSegment], padding: float, total: float | None) -> tuple[float, float]:
     start = max(window[0].start - padding, 0.0)
     end = window[-1].end + padding
@@ -205,23 +244,33 @@ def _make_clip(
     )
 
 
+def _vocab_candidates(window: list[TranscriptSegment], max_items: int) -> dict[str, str]:
+    seen: dict[str, str] = {}
+    for sentence in window:
+        for match in re.finditer(r"[A-Za-z']+", sentence.text):
+            raw = match.group(0)
+            token = raw.lower()
+            if token in STOPWORDS or len(token) < 5 or "'" in token or token in seen:
+                continue
+            # Skip names that appear capitalised mid-sentence.
+            if raw[0].isupper() and sentence.text[: match.start()].rstrip()[-1:] not in ("", ".", "!", "?"):
+                continue
+            seen[token] = sentence.text
+    ranked = sorted(seen, key=lambda t: (-len(t), t))
+    return {token: seen[token] for token in ranked[: max_items * 3]}
+
+
 def heuristic_vocab(
     window: list[TranscriptSegment],
     max_items: int,
     translate: Callable[[str], str],
     ipa: Callable[[str], str | None],
 ) -> list[VocabItem]:
-    seen: dict[str, str] = {}
-    for sentence in window:
-        for token in _tokens(sentence.text):
-            if token in STOPWORDS or len(token) < 5 or "'" in token or token in seen:
-                continue
-            seen[token] = sentence.text
-    ranked = sorted(seen, key=lambda t: (-len(t), t))
+    seen = _vocab_candidates(window, max_items)
     items: list[VocabItem] = []
-    for token in ranked[: max_items * 3]:
-        meaning = translate(token)
-        if not meaning:
+    for token in seen:
+        meaning = translate(token).strip().rstrip(".")
+        if not meaning or meaning.lower() == token:
             continue
         items.append(VocabItem(term=token, ipa=ipa(token), meaning_vi=meaning, example=seen[token]))
         if len(items) >= max_items:
@@ -239,6 +288,12 @@ def curate_heuristic(
     translate: Callable[[str], str] = translate_en_vi,
     ipa: Callable[[str], str | None] = lookup_ipa,
 ) -> list[EnglishClipPlan]:
+    if translate is translate_en_vi:
+        windows = candidates[:count]
+        words = [w for window in windows for w in list(_vocab_candidates(window, vocab_max))[: vocab_max + 2]]
+        translate_many([s.text for window in windows for s in window] + words)
+        if ipa is lookup_ipa:
+            prefetch_ipa(words)
     clips = []
     for index, window in enumerate(candidates[:count], start=1):
         translations = {s.id: translate(s.text) for s in window}

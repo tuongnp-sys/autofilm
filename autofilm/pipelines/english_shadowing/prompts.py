@@ -14,7 +14,7 @@ def curation_prompt(candidates: list[dict], count: int, vocab_min: int, vocab_ma
         "clips": [
             {
                 "candidate_id": 0,
-                "level": "A2 | B1 | B2 | C1",
+                "level": "A1 | A2 | B1 | B2 | C1",
                 "title": "short Vietnamese title for the lesson",
                 "description": "one or two Vietnamese sentences describing what learners practise",
                 "hashtags": ["#hoctienganh"],
@@ -33,7 +33,9 @@ def curation_prompt(candidates: list[dict], count: int, vocab_min: int, vocab_ma
     }
     return (
         f"Choose the {count} best candidate clip(s) for listening and shadowing practice. "
-        "Prefer clips that are self-contained, clearly spoken and rich in practical expressions. "
+        "Prefer everyday real-life situations that a newcomer could follow by watching and listening, "
+        "such as ordering food, asking for directions, shopping or small talk. "
+        "Choose clips that are self-contained, clearly spoken and rich in practical expressions. "
         "Do not choose overlapping candidates.\n"
         "For each chosen clip:\n"
         "- Translate every line, keeping the same line id.\n"

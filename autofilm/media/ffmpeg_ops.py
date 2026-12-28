@@ -49,7 +49,7 @@ def probe(path: Path) -> dict:
             "-v",
             "error",
             "-show_entries",
-            "format=duration:stream=codec_type,width,height",
+            "format=duration:stream=codec_type,width,height:stream_disposition=attached_pic",
             "-of",
             "json",
             str(path),

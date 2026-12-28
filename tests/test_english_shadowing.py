@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import json
 from pathlib import Path
 
 from autofilm.core.config import load_preset
-from autofilm.core.models import Transcript, TranscriptSegment, WordTiming
+from autofilm.core.models import EnglishLessonPlan, Transcript, TranscriptSegment, WordTiming
 from autofilm.core.orchestrator import Orchestrator
 from autofilm.core.project import ProjectStore
 from autofilm.media.ffmpeg_ops import duration_seconds, make_test_video, mix_bgm, probe
@@ -82,6 +83,19 @@ def test_license_filter() -> None:
     assert not is_creative_commons(None)
 
 
+def test_youtube_id() -> None:
+    from autofilm.providers.downloader import youtube_id
+
+    for url in (
+        "https://www.youtube.com/watch?v=AGYPb0eeIs8&t=3",
+        "https://youtu.be/AGYPb0eeIs8",
+        "https://m.youtube.com/shorts/AGYPb0eeIs8",
+    ):
+        assert youtube_id(url) == "AGYPb0eeIs8"
+    assert youtube_id("https://vimeo.com/123") is None
+    assert youtube_id("D:/videos/a.mp4") is None
+
+
 def test_pause_and_resume(tmp_path: Path) -> None:
     store = ProjectStore(tmp_path)
     state = store.create_job("x")
@@ -95,7 +109,7 @@ def test_pause_and_resume(tmp_path: Path) -> None:
     assert calls == ["a", "b", "c"]
 
 
-def test_compose_horizontal(tmp_path: Path, monkeypatch) -> None:
+def test_export_lesson(tmp_path: Path) -> None:
     source = make_test_video(tmp_path / "src.mp4", seconds=4.0, width=640, height=360)
     window = [
         TranscriptSegment(id=1, start=0.2, end=1.4, text="Hello there my friend."),
@@ -104,20 +118,26 @@ def test_compose_horizontal(tmp_path: Path, monkeypatch) -> None:
     clip = curate_heuristic(
         [window], 1, padding=0.1, total=4.0, vocab_max=1, translate=lambda s: "xin chào", ipa=lambda w: "/x/"
     )[0]
+    plan = EnglishLessonPlan(source_title="src", clips=[clip])
+    out = composer.export_lesson(source, plan, clip, tmp_path / "lesson", "job-clip01", load_preset("english_shadowing"))
 
-    class SilentTTS:
-        def synthesize(self, text, output_path, **kwargs):
-            from autofilm.providers.base import ProviderError
+    lesson = json.loads((out / "lesson.json").read_text(encoding="utf-8"))
+    video = next(s for s in probe(out / "video.mp4")["streams"] if s["codec_type"] == "video")
+    assert (video["width"], video["height"]) == (640, 360)
+    assert abs(duration_seconds(out / "listen.mp3") - lesson["duration"]) < 0.3
+    assert duration_seconds(out / "shadow.mp3") > lesson["duration"]
+    assert lesson["vocab"][0]["line_id"] == 2
+    assert "xin chào" in (out / "script.txt").read_text(encoding="utf-8")
+    assert "xin chào" not in (out / "en.vtt").read_text(encoding="utf-8")
+    assert "xin chào" in (out / "bilingual.vtt").read_text(encoding="utf-8")
 
-            raise ProviderError("offline")
+    mixed = mix_bgm(out / "video.mp4", source, tmp_path / "mixed.mp4")
+    assert abs(duration_seconds(mixed) - duration_seconds(out / "video.mp4")) < 0.5
 
-    monkeypatch.setattr(composer, "TTSClient", SilentTTS)
-    preset = load_preset("english_shadowing")
-    size = (640, 360)
-    assets = composer.build_assets(clip, tmp_path / "assets", size, preset)
-    out = composer.compose_clip(source, clip, assets, tmp_path / "out.mp4", size, preset)
-    video = next(s for s in probe(out)["streams"] if s["codec_type"] == "video")
-    assert (video["width"], video["height"]) == size
-    assert duration_seconds(out) > 10
-    mixed = mix_bgm(out, source, tmp_path / "mixed.mp4")
-    assert abs(duration_seconds(mixed) - duration_seconds(out)) < 0.5
+    embedded = composer.export_lesson(
+        source, plan, clip, tmp_path / "embedded", "job-clip02", load_preset("english_shadowing"), youtube_id="AGYPb0eeIs8"
+    )
+    data = json.loads((embedded / "lesson.json").read_text(encoding="utf-8"))
+    assert data["youtube_id"] == "AGYPb0eeIs8" and data["source_start"] == round(clip.start, 3)
+    assert (embedded / "video.mp4").is_file() and (embedded / "poster.jpg").is_file()
+    assert abs(duration_seconds(embedded / "listen.mp3") - data["duration"]) < 0.3

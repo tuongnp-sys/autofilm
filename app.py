@@ -11,7 +11,8 @@ from typing import Any
 
 from dotenv import load_dotenv
 from fastapi import FastAPI
-from fastapi.responses import HTMLResponse
+
+from studio.routes import router
 
 load_dotenv()
 
@@ -66,54 +67,4 @@ def health() -> dict[str, Any]:
         },
     }
 
-
-@app.get("/", response_class=HTMLResponse)
-def home() -> str:
-    health_data = health()
-    db = health_data["database"]
-    db_label = "connected" if db.get("connected") else "not connected"
-    return f"""<!doctype html>
-<html lang="vi">
-  <head>
-    <meta charset="utf-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>AutoFilm Studio</title>
-    <style>
-      body {{
-        margin: 0;
-        font-family: Segoe UI, Arial, sans-serif;
-        background: #0f1419;
-        color: #e8eef5;
-      }}
-      main {{
-        max-width: 760px;
-        margin: 0 auto;
-        padding: 48px 24px;
-      }}
-      h1 {{ margin-bottom: 8px; }}
-      p {{ line-height: 1.6; color: #c5d0dc; }}
-      .card {{
-        background: #18222d;
-        border: 1px solid #2b3b4c;
-        border-radius: 12px;
-        padding: 16px 18px;
-        margin-top: 16px;
-      }}
-      code {{ color: #9ad1ff; }}
-      a {{ color: #9ad1ff; }}
-    </style>
-  </head>
-  <body>
-    <main>
-      <h1>AutoFilm Studio</h1>
-      <p>Xưởng làm phim tự động đã có điểm vào Python trên Vercel. Trang này dùng để kiểm tra deploy và kết nối Neon.</p>
-      <div class="card">
-        <div>Trạng thái app: <code>ok</code></div>
-        <div>Môi trường: <code>{health_data["env"]}</code></div>
-        <div>Neon Postgres: <code>{db_label}</code></div>
-        <div>Health JSON: <a href="/api/health">/api/health</a></div>
-      </div>
-    </main>
-  </body>
-</html>
-"""
+app.include_router(router)
