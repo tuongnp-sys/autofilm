@@ -8,6 +8,8 @@ __pycache__/
 # Secrets & local overrides
 .env
 .env.local
+.env.*.local
+.vercel
 
 # Generated videos, downloads, checkpoints, model caches
 workspace/
