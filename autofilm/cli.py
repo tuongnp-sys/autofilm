@@ -17,6 +17,10 @@ from autofilm.providers.llm import LLMClient
 from autofilm.providers.tts import TTSClient
 
 
+for _stream in (sys.stdout, sys.stderr):
+    if hasattr(_stream, "reconfigure"):
+        _stream.reconfigure(errors="replace")  # Vietnamese text must not crash redirected output
+
 app = typer.Typer(help="AutoFilm factory CLI", no_args_is_help=True)
 console = Console()
 
@@ -283,24 +287,55 @@ def english(
         _publish(store, state.job_id)
 
 
-def _publish(store: ProjectStore, target: str, with_audio: bool = True) -> None:
+def _show_storage(used: int) -> None:
+    from studio.lessons import FREE_STORAGE
+
+    console.print(
+        f"Neon: đã dùng {used / 1e6:.0f} MB / {FREE_STORAGE / 1e6:.0f} MB miễn phí ({used / FREE_STORAGE:.0%})",
+        soft_wrap=True, highlight=False,
+    )
+
+
+def _confirm_upload(folders: list[Path], with_audio: bool, yes: bool) -> None:
+    """Show the space needed, and ask first when video is included or the free plan would overflow."""
+    from studio.lessons import FREE_STORAGE, database_size, upload_size
+
+    used = database_size()
+    size, video = upload_size(folders, with_audio=with_audio)
+    _show_storage(used)
+    console.print(f"Sắp đưa lên: khoảng {size / 1e6:.1f} MB", highlight=False)
+    warnings = []
+    if video:
+        warnings.append(
+            f"Có {video / 1e6:.0f} MB video riêng (không có link YouTube). "
+            "Nên dùng lệnh export để chép file .zip sang iPhone."
+        )
+    if used + size > FREE_STORAGE:
+        warnings.append("Có thể vượt mức lưu trữ miễn phí. Nên xóa bớt bài cũ bằng lệnh unpublish.")
+    for text in warnings:
+        console.print(f"[yellow]Chú ý:[/yellow] {text}", soft_wrap=True, highlight=False)
+    if warnings and not yes and not typer.confirm("Vẫn đưa lên Neon?", default=False):
+        console.print("Đã dừng, chưa đưa gì lên.")
+        raise typer.Exit()
+
+
+def _publish(store: ProjectStore, target: str, with_audio: bool = True, yes: bool = False) -> None:
     from autofilm.core.films import FilmStore
-    from studio.lessons import publish_episode
+    from studio.lessons import database_size, publish_episode
 
     films = FilmStore(store)
     episodes = [s.job_id for s in films.episodes(target)] if films.exists(target) else [target]
     base = get_settings().env("APP_URL").rstrip("/")
-    total = 0
-    for episode_id in episodes:
-        folders = sorted(p.parent for p in store.parts_dir(episode_id).glob("*/lesson.json"))
-        if not folders:
-            continue
-        ids = publish_episode(folders, with_audio=with_audio)
-        total += len(ids)
-        console.print(f"Published {episode_id}: {len(ids)} parts", soft_wrap=True)
-    if not total:
+    ready = {e: sorted(p.parent for p in store.parts_dir(e).glob("*/lesson.json")) for e in episodes}
+    ready = {e: folders for e, folders in ready.items() if folders}
+    if not ready:
         console.print("[red]No exported lessons found. Check: film list[/red]")
         raise typer.Exit(code=1)
+    _confirm_upload([f for folders in ready.values() for f in folders], with_audio, yes)
+    for episode_id, folders in ready.items():
+        ids = publish_episode(folders, with_audio=with_audio)
+        console.print(f"Published {episode_id}: {len(ids)} parts", soft_wrap=True)
+    _show_storage(database_size())
     film_id = target if films.exists(target) else store.load_state(target).input.get("film_id") or target
     console.print(f"[green]Online:[/green] {base}/film/{film_id}", soft_wrap=True)
 
@@ -309,10 +344,11 @@ def _publish(store: ProjectStore, target: str, with_audio: bool = True) -> None:
 def publish(
     target: str = typer.Argument(..., help="Film id (all episodes) or episode id"),
     no_audio: bool = typer.Option(False, "--no-audio", help="Skip the audio files of video lessons to save storage"),
+    yes: bool = typer.Option(False, "--yes", "-y", help="Upload without asking, even with video files or little space left"),
 ) -> None:
     """Upload a film or one episode to Neon so the Vercel studio can show it."""
     get_settings()
-    _publish(ProjectStore(), target, with_audio=not no_audio)
+    _publish(ProjectStore(), target, with_audio=not no_audio, yes=yes)
 
 
 @app.command()

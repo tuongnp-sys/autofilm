@@ -13,4 +13,6 @@ typer>=0.15.0
 fastapi>=0.115.0
 uvicorn[standard]>=0.32.0
 psycopg[binary]>=3.2.0
+# Used when Windows Smart App Control blocks psycopg's unsigned DLLs.
+pg8000>=1.31
 pytest>=8.0.0

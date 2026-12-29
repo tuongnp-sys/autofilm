@@ -63,6 +63,7 @@ Trình phát dẫn qua 5 bước: **Nghe nhìn → Hiểu → Nói theo → Nh�
 
 `studio` mở danh mục trên máy, nơi người học tìm theo tên, loại (Film, Video, MP3) và level. `publish` đưa film lên Neon để xem trên Vercel.
 Bài YouTube trên web nhúng đúng đoạn video gốc và chỉ lưu thông tin bài cùng hai file audio; thêm `--no-audio` để bỏ audio và chế độ chỉ nghe.
+Trước khi đưa lên, `publish` báo Neon đã dùng bao nhiêu trên 1 GB miễn phí. Lệnh sẽ hỏi lại nếu bài có video riêng (không có link YouTube) hoặc sắp vượt mức; thêm `--yes` để bỏ qua câu hỏi.
 
 ## Xem offline trên iPhone
 

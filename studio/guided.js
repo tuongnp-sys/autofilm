@@ -401,6 +401,7 @@ function showGuided(lesson) {
 
   function recallStep() {
     let n = 0, good = 0;
+    findFollowing();
     function ask() {
       const i = practice[n], l = lines[i];
       caption(-1);
@@ -444,13 +445,21 @@ function showGuided(lesson) {
     caption(-1);
     drawSteps();
     panel.innerHTML = `<h2>🎉 Xong cảnh "${esc(lesson.title)}"</h2><p class="g-scene">Bạn đã đi từ nghe hiểu đến tự nói.</p><div id="gNext"></div>`;
-    try {
-      const items = (await api(`/api/films/${encodeURIComponent(lesson.film_id)}`)).sort(byOrder);
-      const following = items[items.findIndex((l) => l.id === id) + 1];
-      $("gNext").innerHTML = following
-        ? `<a class="btn primary g-main" href="/learn/${encodeURIComponent(following.id)}">Cảnh tiếp theo: ${esc(following.title)}</a>`
-        : `<a class="btn primary g-main" href="/">Về trang chủ</a>`;
-    } catch { $("gNext").innerHTML = `<a class="btn primary g-main" href="/">Về trang chủ</a>`; }
+    const following = await findFollowing();
+    const slot = $("gNext");
+    if (!slot) return;
+    slot.innerHTML = following
+      ? `<a class="btn primary g-main" href="/learn/${encodeURIComponent(following.id)}">Cảnh tiếp theo: ${esc(following.title)}</a>`
+      : `<a class="btn primary g-main" href="/">Về trang chủ</a>`;
+  }
+
+  // Requested when the last step opens, so the link is ready by the time it is needed.
+  let followingRequest = null;
+  function findFollowing() {
+    followingRequest ??= api(`/api/films/${encodeURIComponent(lesson.film_id)}`)
+      .then((items) => { items.sort(byOrder); return items[items.findIndex((l) => l.id === id) + 1] || null; })
+      .catch(() => { followingRequest = null; return null; });
+    return followingRequest;
   }
 
   window.addEventListener("pagehide", halt);

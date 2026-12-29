@@ -7,6 +7,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from studio import db
+
 ROOT_DIR = Path(__file__).resolve().parents[1]
 WORKSPACE = ROOT_DIR / "workspace"
 
@@ -19,6 +21,7 @@ FILES = {
     "bilingual.vtt": "text/vtt; charset=utf-8",
     "script.txt": "text/plain; charset=utf-8",
 }
+FREE_STORAGE = 1_000_000_000  # Neon Free plan, per project
 LESSON_ID = re.compile(r"^[A-Za-z0-9_-]{1,100}$")
 
 SCHEMA = """
@@ -74,9 +77,7 @@ def _connect(timeout: int = 8):
     url = os.getenv("DATABASE_URL", "").strip()
     if not url:
         return None
-    import psycopg
-
-    return psycopg.connect(url, connect_timeout=timeout)
+    return db.connect(url, timeout)
 
 
 def _query(sql: str, params: tuple = ()) -> list[tuple]:
@@ -92,15 +93,13 @@ def _query(sql: str, params: tuple = ()) -> list[tuple]:
         return []
     if conn is None:
         return []
-    import psycopg
-
     try:
         with conn:
             return conn.execute(sql, params).fetchall()
-    except (psycopg.errors.UndefinedTable, psycopg.errors.UndefinedColumn):
-        return []
-    except psycopg.OperationalError:
-        if not local:
+    except Exception as exc:
+        if db.is_missing_schema(exc):
+            return []
+        if not local or not db.is_offline(exc):
             raise
         _offline_until = time.monotonic() + 30
         return []
@@ -231,14 +230,37 @@ def publish_files(lesson: dict[str, Any], *, with_audio: bool = True) -> list[st
     return names
 
 
+def upload_size(folders: list[Path], *, with_audio: bool = True) -> tuple[int, int]:
+    """Bytes that publishing these lessons would send: (everything, video files only)."""
+    total = video = 0
+    for folder in folders:
+        for name in publish_files(_read_json(folder / "lesson.json") or {}, with_audio=with_audio):
+            path = folder / name
+            if path.is_file():
+                size = path.stat().st_size
+                total += size
+                video += size if name == "video.mp4" else 0
+    return total, video
+
+
+def database_size() -> int:
+    conn = _connect()
+    if conn is None:
+        raise RuntimeError("DATABASE_URL is not set")
+    with conn:
+        return int(conn.execute("select pg_database_size(current_database())").fetchone()[0])
+
+
+def _jsonb(value: dict[str, Any]) -> str:
+    return json.dumps(value, ensure_ascii=False)
+
+
 def _film_record(film: dict[str, Any]) -> dict[str, Any]:
     return {key: film.get(key) or "" for key in ("id", "title", "kind", "description")}
 
 
 def publish_episode(folders: list[Path], *, with_audio: bool = True) -> list[str]:
     """Replace one episode online without touching any other episode or film."""
-    from psycopg.types.json import Jsonb
-
     if not folders:
         return []
     first = _read_json(folders[0] / "lesson.json") or {}
@@ -252,14 +274,14 @@ def publish_episode(folders: list[Path], *, with_audio: bool = True) -> list[str
         conn.execute(SCHEMA)
         conn.execute(
             "insert into films (id, data) values (%s, %s) on conflict (id) do update set data = excluded.data, published_at = now()",
-            (film["id"], Jsonb(film)),
+            (film["id"], _jsonb(film)),
         )
         owner = conn.execute("select film_id from episodes where id = %s", (episode["id"],)).fetchone()
         if owner and owner[0] != film["id"]:
             raise ValueError(f"Episode {episode['id']} already belongs to film {owner[0]}")
         conn.execute(
             "insert into episodes (id, film_id, data) values (%s, %s, %s) on conflict (id) do update set data = excluded.data",
-            (episode["id"], film["id"], Jsonb(episode)),
+            (episode["id"], film["id"], _jsonb(episode)),
         )
         conn.execute("delete from lessons where episode_id = %s", (episode["id"],))
         for folder in folders:
@@ -271,7 +293,7 @@ def publish_episode(folders: list[Path], *, with_audio: bool = True) -> list[str
             lesson["has_audio"] = with_audio or lesson["media"] == "audio"
             conn.execute(
                 "insert into lessons (id, data, film_id, episode_id) values (%s, %s, %s, %s)",
-                (lesson_id, Jsonb(lesson), film["id"], episode["id"]),
+                (lesson_id, _jsonb(lesson), film["id"], episode["id"]),
             )
             for name in publish_files(lesson, with_audio=with_audio):
                 path = folder / name
@@ -286,14 +308,12 @@ def publish_episode(folders: list[Path], *, with_audio: bool = True) -> list[str
 
 def sync_film(film: dict[str, Any]) -> bool:
     """Push renamed film details online if that film is already published."""
-    from psycopg.types.json import Jsonb
-
     conn = _connect()
     if conn is None:
         return False
     with conn:
         conn.execute(SCHEMA)
-        return conn.execute("update films set data = %s where id = %s", (Jsonb(_film_record(film)), film["id"])).rowcount > 0
+        return conn.execute("update films set data = %s where id = %s", (_jsonb(_film_record(film)), film["id"])).rowcount > 0
 
 
 def unpublish(target: str) -> str | None:

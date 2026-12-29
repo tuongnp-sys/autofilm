@@ -12,6 +12,7 @@ from typing import Any
 from dotenv import load_dotenv
 from fastapi import FastAPI
 
+from studio import db
 from studio.routes import router
 
 load_dotenv()
@@ -29,12 +30,8 @@ def _database_status() -> dict[str, Any]:
         return {"configured": False, "connected": False, "detail": "DATABASE_URL is empty"}
 
     try:
-        import psycopg
-
-        with psycopg.connect(url, connect_timeout=8) as conn:
-            with conn.cursor() as cur:
-                cur.execute("select current_database(), current_user")
-                database, user = cur.fetchone()
+        with db.connect(url) as conn:
+            database, user = conn.execute("select current_database(), current_user").fetchone()
         return {
             "configured": True,
             "connected": True,
@@ -51,13 +48,12 @@ def _database_status() -> dict[str, Any]:
 
 @app.get("/api/health")
 def health() -> dict[str, Any]:
-    db = _database_status()
     return {
         "ok": True,
         "app": os.getenv("APP_NAME", "autofilm"),
         "env": os.getenv("VERCEL_ENV") or os.getenv("APP_ENV", "development"),
         "github_repo": os.getenv("GITHUB_REPO_URL", "https://github.com/tuongnp-sys/autofilm"),
-        "database": db,
+        "database": _database_status(),
         "providers": {
             "gemini": _env_set("GEMINI_API_KEY"),
             "groq": _env_set("GROQ_API_KEY"),
